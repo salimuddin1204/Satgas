@@ -10,7 +10,7 @@
  * 4. Buat file HTML bernama `index`, tempelkan isi index.html.
  * 4b. Jalankan fungsi `setupDatabase()` sekali saja.
  * 5. Deploy > New deployment > Web App > Execute as: Me > Who has access: Anyone.
- * 6. Salin URL /exec ke Vercel sebagai APPS_SCRIPT_URL.
+ * 6. Untuk Vercel: URL /exec ditulis di index.html (URL_APPS_SCRIPT).
  */
 
 const SPREADSHEET_ID = '1WQv-B6bls_Fkm6W3jy6zcMNnE5Bwo3AV3DXAdEcQbpA';
