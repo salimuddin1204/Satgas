@@ -97,6 +97,14 @@
       #main-content th,#main-content td{padding:10px;white-space:nowrap}
       #main-content .rounded-2xl{border-radius:20px}
     }
+    #sidebar,#app-view header,#bottom-nav{background:#0b6b47!important;border-color:#2f8f68!important}
+    #sidebar div{border-color:#2f8f68}
+    #sidebar nav button,#sidebar span,#sidebar p,#app-view header h1,#app-view header button.lg\:hidden{color:#fff!important}
+    #sidebar nav button:hover{background:#12805a}
+    .grad,#sidebar nav button.grad{background:#1f9d63!important}
+    #bottom-nav button,#bottom-nav button.aktif{color:#fff}
+    #bottom-nav button.aktif{color:#bbf7d0}
+    #bottom-nav .tengah span{background:#22c55e;border-color:#0b6b47}
   </style>
   <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
 </head>
@@ -124,7 +132,7 @@
             <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">Username / NRP</label>
             <div class="relative">
               <i data-lucide="user" class="w-5 h-5 text-slate-400 absolute left-3.5 top-3"></i>
-              <input id="login-username" type="text" required placeholder="Contoh: admin / op / budi"
+              <input id="login-username" type="text" required
                 class="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition" />
             </div>
           </div>
@@ -142,17 +150,6 @@
             Masuk ke Sistem
           </button>
         </form>
-
-        <!-- Akun Demo Cepat -->
-        <div id="akun-demo" class="mt-6 pt-6 border-t border-slate-100">
-          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400 text-center mb-3">Akses Cepat Demo (Klik untuk isi)</p>
-          <div class="grid grid-cols-3 gap-2">
-            <button type="button" onclick="quickFill('admin','123')" class="p-2 text-xs font-semibold bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 rounded-lg border border-slate-200 transition">Admin</button>
-            <button type="button" onclick="quickFill('op','123')" class="p-2 text-xs font-semibold bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 rounded-lg border border-slate-200 transition">Operator</button>
-            <button type="button" onclick="quickFill('budi','123')" class="p-2 text-xs font-semibold bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 rounded-lg border border-slate-200 transition">Petugas</button>
-          </div>
-          <p class="text-[11px] text-slate-400 text-center mt-2">User off-jadwal: <button type="button" onclick="quickFill('andi','123')" class="underline hover:text-emerald-600 font-medium">andi / 123</button></p>
-        </div>
       </div>
     </div>
   </div>
@@ -300,7 +297,7 @@
   </div>
 
   <!-- =========================================================
-       LOGIKA JAVASCRIPT UTAMA (TERINTEGRASI & SIAP GAS)
+       LOGIKA JAVASCRIPT UTAMA (TERINTEGRASI SPREADSHEET)
   ========================================================== -->
   <script>
     /**
@@ -311,33 +308,16 @@
     const state = {
       currentUser: null,
       activePage: 'dashboard',
-      simulatedDistance: 4.2, // Default dalam radius (< 10 meter)
-      useRealGPS: false,
+      simulatedDistance: 999, // meter, diisi dari GPS
       currentCoords: { lat: 5.38945, lng: 95.95542 },
       cameraStream: null,
       blinkCount: 0,
       mapInstance: null,
 
-      // Titik Pos Jaga Kampus Universitas Jabal Ghafur (Gle Gapui, Sigli)
-      posts: [
-        { id: 'POS-01', name: 'Pos Gerbang Utama UNIGHA', lat: 5.38945, lng: 95.95542, radius: 10 },
-        { id: 'POS-02', name: 'Pos Gedung Rektorat', lat: 5.38985, lng: 95.95580, radius: 10 },
-        { id: 'POS-03', name: 'Pos Fakultas Teknik', lat: 5.38910, lng: 95.95610, radius: 10 }
-      ],
-
-      // Data Akun Pengguna
-      users: [
-        { id: 1, username: 'admin', password: '123', name: 'Dr. H. Sulaiman', nrp: 'ADM-001', role: 'admin', shift: 'Full Access', postId: 'POS-01', status: 'Aktif', isOnSchedule: true },
-        { id: 2, username: 'op', password: '123', name: 'Cut Nadia, S.Kom', nrp: 'OPR-002', role: 'operator', shift: '08:00 - 16:00', postId: 'POS-01', status: 'Aktif', isOnSchedule: true },
-        { id: 3, username: 'budi', password: '123', name: 'Budi Santoso', nrp: 'SEC-101', role: 'user', shift: 'Shift Malam (20:00 - 08:00)', postId: 'POS-01', status: 'Aktif', isOnSchedule: true },
-        { id: 4, username: 'andi', password: '123', name: 'Andi Saputra', nrp: 'SEC-102', role: 'user', shift: 'Shift Pagi (08:00 - 16:00)', postId: 'POS-02', status: 'Aktif', isOnSchedule: false }
-      ],
-
-      // Riwayat Absensi
-      logs: [
-        { id: 'LOG-101', date: '2026-12-26', time: '20:02:15', name: 'Budi Santoso', nrp: 'SEC-101', post: 'Pos Gerbang Utama UNIGHA', distance: '3.8 m', status: 'HADIR', note: 'Wajah & Kedip 2x Terverifikasi' },
-        { id: 'LOG-102', date: '2026-12-26', time: '19:55:40', name: 'Andi Saputra', nrp: 'SEC-102', post: 'Pos Gedung Rektorat', distance: '5.1 m', status: 'DITOLAK', note: 'Di luar jadwal shift' }
-      ]
+      // Diisi dari Spreadsheet setelah login
+      posts: [],
+      users: [],
+      logs: []
     };
 
     // Jam Real-Time
@@ -388,31 +368,13 @@
       }
     }
 
-    // Helper Isi Cepat Login
-    function quickFill(u, p) {
-      document.getElementById('login-username').value = u;
-      document.getElementById('login-password').value = p;
-    }
-
-    // Penghubung ke Code.gs (di luar Apps Script memakai data demo)
+    // Penghubung ke Code.gs (database: Google Spreadsheet)
     // URL Apps Script diisi di Vercel: Environment Variable APPS_SCRIPT_URL
     const API_URL = '/api';
-    let GAS = true;
-    // Mode demo hanya jika server menyatakan APPS_SCRIPT_URL belum diisi
-    const cekServer = fetch(API_URL)
-      .then(r => r.status === 404 ? { siap: false } : r.json())
-      .then(s => {
-        GAS = s.siap !== false;
-        if (!GAS) return showToast('Mode demo: data TIDAK disimpan ke Spreadsheet.', 'warning');
-        document.getElementById('akun-demo').remove();
-        state.simulatedDistance = 999;
-      })
-      .catch(() => {});
     const server = (fn, ...args) => fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn, args }) })
       .then(r => r.json())
       .catch(() => ({ ok: false, message: 'Server tidak terhubung. Periksa URL dan deployment.' }));
     async function kirim(fn, data) {
-      if (!GAS) return true;
       const res = await server(fn, ...state.auth, data);
       if (!res.ok) showToast('Gagal menyimpan ke Spreadsheet: ' + res.message, 'error');
       return res.ok;
@@ -425,20 +387,14 @@
     // Login Handler
     document.getElementById('login-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      await cekServer;
       const u = document.getElementById('login-username').value.trim().toLowerCase();
       const p = document.getElementById('login-password').value.trim();
 
-      let found;
-      if (GAS) {
-        const res = await server('loginUser', u, p);
-        const data = res.ok && await server('getInitialData', u, p);
-        if (!data || !data.ok) return showToast((data || res).message, 'error');
-        Object.assign(state, { auth: [u, p], users: data.users, posts: data.posts, logs: data.logs });
-        found = data.users.find(x => x.id === res.user.id);
-      } else {
-        found = state.users.find(x => x.username.toLowerCase() === u && x.password === p);
-      }
+      const res = await server('loginUser', u, p);
+      const data = res.ok && await server('getInitialData', u, p);
+      if (!data || !data.ok) return showToast((data || res).message, 'error');
+      Object.assign(state, { auth: [u, p], users: data.users, posts: data.posts, logs: data.logs });
+      const found = data.users.find(x => x.id === res.user.id);
       if (!found) return showToast('Username atau Password salah!', 'error');
 
       state.currentUser = found;
@@ -453,8 +409,8 @@
         found.role === 'admin' ? 'ADMINISTRATOR' : found.role === 'operator' ? 'OPERATOR' : 'PETUGAS';
 
       renderSidebarMenu();
-      navigateTo(found.role === 'user' ? 'absensi' : 'dashboard');
-      if (GAS && found.role === 'user') ambilGPS();
+      navigateTo(halamanAwal(found.role));
+      if (found.role === 'user') ambilGPS();
       speakText(`Selamat datang ${found.name} di Sistem Absensi Terpadu Petugas Universitas Jabal Ghafur.`);
     });
 
@@ -482,21 +438,22 @@
           { id: 'pos', label: 'Titik Pos & Radius 10m', icon: 'map-pin' },
           { id: 'jadwal', label: 'Jadwal Petugas', icon: 'calendar-clock' },
           { id: 'laporan', label: 'Laporan Absensi', icon: 'file-spreadsheet' },
-          { id: 'akun', label: 'Manajemen Akun', icon: 'users' } // Khusus Admin
+          { id: 'akun', label: 'Manajemen Akun', icon: 'users' },
+          { id: 'absensi', label: 'Absensi Wajah', icon: 'scan-face' },
+          { id: 'harian', label: 'Kehadiran Harian', icon: 'list-checks' },
+          { id: 'rekap', label: 'Rekap Bulanan', icon: 'calendar-range' }
         ];
       } else if (role === 'operator') {
-        // Operator: kontrol kehadiran dan atur jadwal
         items = [
-          { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' },
-          { id: 'jadwal', label: 'Jadwal Petugas', icon: 'calendar-clock' },
-          { id: 'laporan', label: 'Kontrol Kehadiran', icon: 'file-spreadsheet' }
+          { id: 'laporan', label: 'Kontrol Kehadiran', icon: 'file-spreadsheet' },
+          { id: 'rekap', label: 'Rekap Bulanan', icon: 'calendar-range' },
+          { id: 'jadwal', label: 'Jadwal', icon: 'calendar-clock' }
         ];
       } else {
-        // User / Anggota Petugas
         items = [
-          { id: 'absensi', label: 'Absen Sekarang', icon: 'scan-face' },
-          { id: 'jadwal', label: 'Jadwal Petugas', icon: 'calendar-clock' },
-          { id: 'laporan', label: 'Riwayat Absensi', icon: 'history' }
+          { id: 'absensi', label: 'Absensi Wajah', icon: 'scan-face' },
+          { id: 'jadwal', label: 'Jadwal', icon: 'calendar-clock' },
+          { id: 'harian', label: 'Kehadiran Harian', icon: 'list-checks' }
         ];
       }
 
@@ -504,8 +461,8 @@
       // Navigasi bawah untuk HP
       const cari = id => items.find(i => i.id === id);
       const utama = role === 'admin' ? 'daftar' : role === 'operator' ? 'laporan' : 'absensi';
-      const lain = (role === 'admin' ? ['dashboard', 'jadwal', 'laporan'] : role === 'operator' ? ['dashboard', 'jadwal'] : ['jadwal', 'laporan']).map(cari);
-      const tombol = (i, kelas = '') => `<button onclick="navigateTo('${i.id}')" class="${kelas} ${state.activePage === i.id ? 'aktif' : ''}"><span><i data-lucide="${i.icon}" class="w-6 h-6"></i></span>${({ dashboard: 'Beranda', daftar: 'Daftar', jadwal: 'Jadwal', laporan: 'Laporan', absensi: 'Absen' })[i.id]}</button>`;
+      const lain = (role === 'admin' ? ['dashboard', 'jadwal', 'laporan'] : role === 'operator' ? ['jadwal', 'rekap'] : ['jadwal', 'harian']).map(cari);
+      const tombol = (i, kelas = '') => `<button onclick="navigateTo('${i.id}')" class="${kelas} ${state.activePage === i.id ? 'aktif' : ''}"><span><i data-lucide="${i.icon}" class="w-6 h-6"></i></span>${({ harian: 'Harian', rekap: 'Rekap', dashboard: 'Beranda', daftar: 'Daftar', jadwal: 'Jadwal', laporan: 'Laporan', absensi: 'Absen' })[i.id]}</button>`;
       const kiri = Math.ceil(lain.length / 2);
       document.getElementById('bottom-nav').innerHTML = lain.slice(0, kiri).map(i => tombol(i)).join('') + tombol(cari(utama), 'tengah')
         + lain.slice(kiri).map(i => tombol(i)).join('') + '<button onclick="toggleSidebar()"><span><i data-lucide="menu" class="w-6 h-6"></i></span>Lainnya</button>';
@@ -534,6 +491,8 @@
       document.getElementById('sidebar-overlay').classList.add('hidden');
 
       const titles = {
+        harian: 'Daftar Kehadiran Harian',
+        rekap: 'Rekap Kehadiran Bulanan',
         dashboard: 'Dashboard Monitoring',
         absensi: 'Absensi Wajah, Kedip 2x & GPS (10m)',
         pos: 'Pengaturan Titik Pos Jaga & Peta',
@@ -557,11 +516,13 @@
       if (pageId === 'daftar') main.innerHTML = renderDaftarAbsen();
       if (pageId === 'jadwal') main.innerHTML = renderJadwalPage();
       if (pageId === 'laporan') main.innerHTML = renderLaporanPage();
+      if (pageId === 'harian') main.innerHTML = renderHarian();
+      if (pageId === 'rekap') main.innerHTML = renderRekap();
       if (pageId === 'akun') main.innerHTML = renderAkunPage();
 
       // Kartu sapaan dan kisi menu di halaman awal (HP)
       const role = state.currentUser.role;
-      if (pageId === (role === 'user' ? 'absensi' : 'dashboard')) {
+      if (pageId === halamanAwal(role)) {
         main.insertAdjacentHTML('afterbegin', `<section id="beranda" class="mb-4">
           <div class="rounded-2xl p-4 text-white mb-3" style="background:#1d4ed8">
             <p class="text-xs">Assalamu’alaikum</p>
@@ -726,19 +687,10 @@
           <div class="space-y-4">
             <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
               <h3 class="font-bold text-slate-800 text-sm mb-3 flex items-center gap-2">
-                <i data-lucide="sliders" class="w-4 h-4 text-emerald-600"></i> ${GAS ? 'Lokasi GPS' : 'Simulasi Jarak GPS (Testing)'}
+                <i data-lucide="locate-fixed" class="w-4 h-4 text-emerald-600"></i> Lokasi GPS
               </h3>
-              <p ${GAS ? 'hidden' : ''} class="text-xs text-slate-500 mb-4">Geser untuk menguji validasi radius maksimal 10 meter dari titik pos jaga:</p>
-              <input ${GAS ? 'hidden disabled' : ''} type="range" min="1" max="30" step="0.5" value="${state.simulatedDistance}"
-                oninput="updateSimulatedDistance(this.value)"
-                class="w-full accent-emerald-600 mb-2" />
-              <div class="${GAS ? 'hidden' : 'flex'} justify-between text-xs font-bold">
-                <span class="text-emerald-600">1 m (Di Pos)</span>
-                <span id="sim-dist-val" class="text-slate-800">${state.simulatedDistance} m</span>
-                <span class="text-red-600">30 m (Luar)</span>
-              </div>
               <button onclick="getRealLocation()" class="mt-4 w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-xs flex items-center justify-center gap-2 transition">
-                <i data-lucide="locate-fixed" class="w-4 h-4"></i> Ambil Lokasi GPS Perangkat Asli
+                <i data-lucide="locate-fixed" class="w-4 h-4"></i> Perbarui Lokasi
               </button>
             </div>
 
@@ -756,13 +708,6 @@
           </div>
         </div>
       `;
-    }
-
-    function updateSimulatedDistance(val) {
-      state.simulatedDistance = parseFloat(val);
-      const lbl = document.getElementById('sim-dist-val');
-      if (lbl) lbl.textContent = val + ' m';
-      if (state.activePage === 'absensi') navigateTo('absensi');
     }
 
     // Jarak (meter) antara lokasi perangkat dan pos jaga petugas
@@ -821,7 +766,7 @@
       const u = state.currentUser;
       const post = state.posts.find(p => p.id === u.postId) || state.posts[0];
 
-      if (GAS && !await ambilGPS()) return;
+      if (!await ambilGPS()) return;
 
       // 1. CEK JADWAL SHIFT (PRIORITAS: JIKA BUKAN JADWALNYA MAKA DITOLAK)
       if (!bolehAbsen(u)) {
@@ -882,7 +827,7 @@
       speakText(`Terima kasih saudara ${u.name}. Absensi Anda berhasil dicatat.`);
       showToast(`Absensi ${u.name} BERHASIL!`, 'success');
       closeFullscreenCamera();
-      navigateTo('laporan');
+      navigateTo(u.role === 'user' ? 'harian' : 'laporan');
     }
 
     function closeFullscreenCamera() {
@@ -1091,6 +1036,7 @@
                     </td>
                     <td class="px-5 py-3.5 text-xs text-slate-600">${u.shift}</td>
                     <td class="px-5 py-3.5 text-right">
+                      <button onclick="rekamUlang(${u.id})" class="p-1.5 text-emerald-700" title="Rekam wajah"><i data-lucide="scan-face" class="w-4 h-4"></i></button>
                       <button onclick="deleteUser(${u.id})" class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition" title="Hapus Akun">
                         <i data-lucide="trash-2" class="w-4 h-4"></i>
                       </button>
@@ -1177,7 +1123,8 @@
       navigateTo('akun');
     }
 
-    const SHIFTS = ['Shift Pagi (08:00 - 16:00)', 'Shift Sore (16:00 - 20:00)', 'Shift Malam (20:00 - 08:00)'];
+    const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+    const SHIFTS = [...HARI, 'Shift Pagi (08:00 - 16:00)', 'Shift Sore (16:00 - 20:00)', 'Shift Malam (20:00 - 08:00)'];
     async function aturJadwal(id, shift) {
       const u = state.users.find(x => x.id === id);
       const data = { id, team: u.team || '', shift: shift || u.shift, isOnSchedule: shift ? u.isOnSchedule : !u.isOnSchedule };
@@ -1205,7 +1152,9 @@
       if (u.shift.includes('Malam') && d.getHours() < 8) d.setDate(d.getDate() - 1);
       return timTanggal(d);
     }
-    const bolehAbsen = u => u.isOnSchedule && (!u.team || u.team === timBertugas(u));
+    const bolehAbsen = u => u.isOnSchedule && (HARI.includes(u.shift)
+      ? u.shift === HARI[new Date().getDay()]
+      : !u.team || u.team === timBertugas(u));
     function gantiBulan(n) {
       geserBulan = n ? geserBulan + n : 0;
       navigateTo('jadwal');
@@ -1361,6 +1310,45 @@
       u.face = face;
       showToast('Wajah ' + u.name + ' tersimpan.');
       navigateTo('daftar');
+    }
+
+    const halamanAwal = role => role === 'admin' ? 'dashboard' : role === 'operator' ? 'laporan' : 'absensi';
+    let tglPilih = '', blnPilih = '';
+    const hariIni = () => new Date().toLocaleDateString('sv-SE');
+    const tabel = (kepala, baris) => `<div class="bg-white rounded-2xl overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-50"><tr>${kepala.map(k => `<th class="p-3">${k}</th>`).join('')}</tr></thead><tbody>${baris.map(b => `<tr class="border-t">${b.map(x => `<td class="p-3">${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+
+    function renderHarian() {
+      const tgl = tglPilih || hariIni();
+      const baris = state.users.filter(u => u.role === 'user').map(u => {
+        const log = state.logs.filter(l => l.nrp === u.nrp && l.date === tgl);
+        const hadir = log.find(l => l.status === 'HADIR');
+        return [u.nrp, u.name, u.shift, hadir ? hadir.time : '-', hadir ? 'HADIR' : log.length ? 'DITOLAK' : 'BELUM ADA'];
+      });
+      return `<input type="date" value="${tgl}" onchange="tglPilih=this.value;navigateTo('harian')" class="mb-3 rounded-xl px-3 py-2 text-sm">`
+        + tabel(['KTA', 'Nama', 'Jadwal', 'Jam masuk', 'Status'], baris);
+    }
+
+    // Satu hari dihitung sekali; hadir mengalahkan ditolak
+    function dataRekap() {
+      const bln = blnPilih || hariIni().slice(0, 7);
+      return state.users.filter(u => u.role === 'user').map(u => {
+        const log = state.logs.filter(l => l.nrp === u.nrp && String(l.date).startsWith(bln));
+        const hadir = new Set(log.filter(l => l.status === 'HADIR').map(l => l.date));
+        const tolak = new Set(log.filter(l => l.status === 'DITOLAK' && !hadir.has(l.date)).map(l => l.date));
+        return [u.nrp, u.name, hadir.size, tolak.size];
+      });
+    }
+    function renderRekap() {
+      return `<div class="flex gap-2 mb-3"><input type="month" value="${blnPilih || hariIni().slice(0, 7)}" onchange="blnPilih=this.value;navigateTo('rekap')" class="rounded-xl px-3 py-2 text-sm"><button onclick="unduhRekap()" class="grad rounded-xl px-4 py-2 text-xs font-bold text-white">Unduh CSV</button></div>`
+        + tabel(['KTA', 'Nama', 'Hari hadir', 'Hari ditolak'], dataRekap());
+    }
+    function unduhRekap() {
+      const csv = [['KTA', 'Nama', 'Hari hadir', 'Hari ditolak'], ...dataRekap()]
+        .map(b => b.map(x => `"${String(x).replace(/"/g, '""').replace(/^[=+@-]/, "'$&")}"`).join(',')).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
+      a.download = `rekap-${blnPilih || hariIni().slice(0, 7)}.csv`;
+      a.click();
     }
 
     function closeModal() {
