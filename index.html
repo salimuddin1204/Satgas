@@ -105,6 +105,35 @@
     #bottom-nav button,#bottom-nav button.aktif{color:#fff}
     #bottom-nav button.aktif{color:#bfdbfe}
     #bottom-nav .tengah span{background:#2563eb;border-color:#0a1a44}
+    #cam-frame{position:relative;width:min(100vw,75vh);width:min(100vw,75dvh);aspect-ratio:3/4;flex:none;overflow:hidden}
+    #face-oval-guide{position:absolute;left:50%;top:24%;height:20%;aspect-ratio:3/4;transform:translate(-50%,-50%);border:6px solid #9ca3af;border-radius:50%;transition:border-color .2s,box-shadow .2s;pointer-events:none}
+    .titik-kedip{width:22px;height:22px;border-radius:99px;background:#6b7280;border:3px solid #fff;transition:background .2s}
+    @media (max-width:1023px){
+      #login-view,#app-view{animation:none}
+      #login-view{background:#fff!important;padding:0;align-items:flex-start}
+      #login-view>div{box-shadow:none;border:0;border-radius:0;background:#fff}
+      #login-view>div>div:first-child{background:#fff;padding:28px 24px 0}
+      #login-view h1{color:#0a1a44}
+      #login-view h1~p{color:#475569}
+      #login-view .logo-satgas{box-shadow:none}
+      #login-view>div>div:last-child{padding:24px}
+      #app-view{background:#f4f6fb!important}
+      #app-view header{border:0!important}
+      #beranda{margin:-12px -12px 16px}
+      #login-view>div>div:first-child>div:first-child{display:none}
+      .kepala-hp{background:#0a1a44;color:#fff;padding:14px 18px 62px;border-radius:0 0 28px 28px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+      .kartu-hp{background:#fff;border-radius:18px;margin:-48px 14px 0;padding:14px;box-shadow:0 8px 24px rgba(10,26,68,.14);position:relative}
+      #bottom-nav{background:#fff!important;border-color:#e2e8f0!important;box-shadow:0 -4px 20px rgba(10,26,68,.1)}
+      #bottom-nav button{color:#94a3b8!important}
+      #bottom-nav button.aktif{color:#1e3a8a!important}
+      #bottom-nav .tengah span{color:#fff;border-color:#fff}
+      .hanya-desktop{display:none!important}
+      #main-content table,#main-content tbody,#main-content tr{display:block;width:100%}
+      #main-content thead{display:none}
+      #main-content tbody tr{border:1px solid #e2e8f0;border-radius:14px;background:#fff;margin-bottom:10px;padding:8px 0}
+      #main-content td{display:flex;justify-content:space-between;align-items:center;gap:12px;white-space:normal!important;padding:5px 14px!important;text-align:right}
+      #main-content td::before{content:attr(data-label);color:#94a3b8;font:600 11px Inter,sans-serif;text-align:left}
+    }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
 </head>
@@ -226,13 +255,10 @@
        VIEW 3: FULLSCREEN KAMERA ABSENSI (PRIORITAS USER)
   ========================================================== -->
   <div id="camera-fullscreen-modal" class="fixed inset-0 z-[100] bg-slate-950 hidden flex-col">
-    <!-- Video Feed Kamera -->
-    <video id="camera-video" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover scale-x-[-1]"></video>
-
-    <!-- Overlay Gelap dengan Lubang Oval Tengah -->
-    <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-      <div id="face-oval-guide" class="face-oval w-64 h-80 sm:w-72 sm:h-96 rounded-[50%] border-4 border-emerald-400/80 relative overflow-hidden transition-colors duration-300">
-        <div class="scanner-line"></div>
+    <div class="absolute inset-0 flex items-center justify-center">
+      <div id="cam-frame">
+        <video id="camera-video" autoplay playsinline muted class="w-full h-full object-cover scale-x-[-1]"></video>
+        <div id="face-oval-guide"></div>
       </div>
     </div>
 
@@ -253,35 +279,10 @@
       </button>
     </div>
 
-    <!-- Bagian Bawah: Arahan Sensor & Indikator Kedip -->
-    <div class="mt-auto relative z-10 p-6 bg-gradient-to-t from-slate-950 via-slate-950/85 to-transparent text-center">
-      <!-- Status Arahan -->
-      <div id="cam-instruction-box" class="max-w-md mx-auto bg-slate-900/90 border border-slate-700 backdrop-blur-md rounded-2xl p-4 mb-4">
-        <p id="cam-instruction-text" class="text-white font-bold text-base sm:text-lg">
-          Posisikan wajah di dalam bingkai oval
-        </p>
-        <p id="cam-sub-text" class="text-slate-400 text-xs mt-1">
-          Pastikan pencahayaan cukup & kedipkan mata 2 kali untuk verifikasi
-        </p>
-
-        <!-- Indikator Kedip 2 Kali -->
-        <div class="flex items-center justify-center gap-4 mt-4">
-          <div id="blink-dot-1" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800 border border-slate-600 text-xs font-semibold text-slate-400 transition">
-            <i data-lucide="eye" class="w-4 h-4"></i> Kedip 1
-          </div>
-          <div id="blink-dot-2" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800 border border-slate-600 text-xs font-semibold text-slate-400 transition">
-            <i data-lucide="eye" class="w-4 h-4"></i> Kedip 2
-          </div>
-        </div>
-      </div>
-
-      <!-- Tombol Simulasi / Trigger Kedip Manual (Sangat membantu untuk pengujian) -->
-      <div class="flex flex-wrap items-center justify-center gap-3">
-        <p class="text-white text-sm font-bold">Kedipan terbaca: <span id="blink-count-label">0</span>/2</p>
-        <button onclick="closeFullscreenCamera()" class="px-5 py-3 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-xl text-sm transition">
-          Batal
-        </button>
-      </div>
+    <div class="mt-auto relative z-10 p-5 flex flex-col items-center gap-4">
+      <p id="cam-instruction-text" class="sr-only" aria-live="polite"></p>
+      <div class="flex gap-4" aria-hidden="true"><span id="blink-dot-1" class="titik-kedip"></span><span id="blink-dot-2" class="titik-kedip"></span></div>
+      <button onclick="closeFullscreenCamera()" class="px-6 py-3 bg-slate-800 text-white font-semibold rounded-xl text-sm">Batal</button>
     </div>
   </div>
 
@@ -510,7 +511,7 @@
         harian: 'Daftar Kehadiran Harian',
         rekap: 'Rekap Kehadiran Bulanan',
         dashboard: 'Dashboard Monitoring',
-        absensi: 'Absensi Wajah, Kedip 2x & GPS (10m)',
+        absensi: 'Absensi Wajah',
         pos: 'Pengaturan Titik Pos Jaga & Peta',
         jadwal: 'Jadwal Petugas',
         daftar: 'Pendaftaran Petugas (Wajah & Kedip 2x)',
@@ -537,21 +538,50 @@
       if (pageId === 'profil') main.innerHTML = renderProfil();
       if (pageId === 'akun') main.innerHTML = renderAkunPage();
 
-      // Kartu sapaan dan kisi menu di halaman awal (HP)
-      const role = state.currentUser.role;
-      if (pageId === halamanAwal(role)) {
-        main.insertAdjacentHTML('afterbegin', `<section id="beranda" class="mb-4">
-          <div class="rounded-2xl p-4 text-white mb-3" style="background:#1e3a8a">
-            <p class="text-xs">Assalamu’alaikum</p>
-            <p class="text-lg font-extrabold">${state.currentUser.name}</p>
-            <p class="text-xs mt-1">No. KTA ${state.currentUser.nrp}</p>
-          </div>
-          <div class="bg-white rounded-2xl p-3 grid grid-cols-3 gap-3">${state.menu.map(i => `<button onclick="navigateTo('${i.id}')" class="flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-800 text-center">
-            <span class="p-3 rounded-2xl bg-emerald-50 text-emerald-700"><i data-lucide="${i.icon}" class="w-6 h-6"></i></span>${i.label}</button>`).join('')}</div>
-        </section>`);
-      }
+      // Beranda HP di halaman awal
+      if (pageId === halamanAwal(state.currentUser.role)) main.insertAdjacentHTML('afterbegin', renderBeranda());
+      // Di HP tabel tampil sebagai kartu, judul kolom menjadi label
+      main.querySelectorAll('table').forEach(t => {
+        const judul = [...t.querySelectorAll('thead th')].map(th => th.textContent.trim());
+        t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => td.dataset.label = judul[i] || ''));
+      });
 
       lucide.createIcons();
+    }
+
+    function renderBeranda() {
+      const u = state.currentUser, petugas = u.role === 'user';
+      const aman = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+      const tgl = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      const hariLog = state.logs.filter(l => l.date === new Date().toLocaleDateString('sv-SE'));
+      const riwayat = state.logs.filter(l => !petugas || l.nrp === u.nrp).slice(0, 4);
+      const kartu = petugas ? `
+        <div class="flex justify-between text-[11px] text-slate-500"><span>Jadwal hari ini</span><span>${tgl}</span></div>
+        <p class="text-center text-xl font-extrabold my-2 ${bolehAbsen(u) ? 'text-slate-800' : 'text-red-600'}">${bolehAbsen(u) ? 'Anda Bertugas' : 'Tidak Bertugas'}${u.team ? ' · Tim ' + aman(u.team) : ''}</p>
+        <button onclick="openFullscreenCamera()" class="grad w-full rounded-xl py-3 text-sm font-bold">Absen Sekarang</button>` : `
+        <p class="text-[11px] text-slate-500 mb-2">${tgl}</p>
+        <div class="grid grid-cols-2 text-center">
+          <div><p class="text-2xl font-extrabold text-emerald-600">${hariLog.filter(l => l.status === 'HADIR').length}</p><p class="text-xs text-slate-500">Hadir</p></div>
+          <div><p class="text-2xl font-extrabold text-red-600">${hariLog.filter(l => l.status === 'DITOLAK').length}</p><p class="text-xs text-slate-500">Ditolak</p></div>
+        </div>`;
+      return `<section id="beranda">
+        <div class="kepala-hp">
+          <div class="min-w-0"><p class="text-xs text-blue-200">Assalamu’alaikum</p>
+            <p class="text-lg font-extrabold truncate">${aman(u.name)}</p>
+            <p class="text-xs text-blue-200">No. KTA ${aman(u.nrp)}</p></div>
+          <button onclick="navigateTo('profil')" aria-label="Ubah profil" class="w-12 h-12 shrink-0 rounded-full bg-white/15 overflow-hidden flex items-center justify-center font-bold">${fotoSah(u.photo) ? `<img src="${u.photo}" alt="" class="w-full h-full object-cover">` : aman(u.name.charAt(0).toUpperCase())}</button>
+        </div>
+        <div class="kartu-hp">${kartu}</div>
+        <div class="grid grid-cols-4 gap-x-2 gap-y-4 px-4 mt-5">${state.menu.map(i => `<button onclick="navigateTo('${i.id}')" class="flex flex-col items-center gap-1.5 text-[10px] leading-tight font-semibold text-slate-700 text-center">
+          <span class="p-3 rounded-2xl bg-white shadow-sm text-emerald-700"><i data-lucide="${i.icon}" class="w-5 h-5"></i></span>${i.label}</button>`).join('')}</div>
+        <div class="px-4 mt-5">
+          <h3 class="font-bold text-slate-800 text-sm mb-2">Riwayat Absensi</h3>
+          ${riwayat.map(l => `<div class="bg-white rounded-xl p-3 mb-2 flex items-center gap-3">
+            <span class="p-2 rounded-full ${l.status === 'HADIR' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}"><i data-lucide="map-pin" class="w-4 h-4"></i></span>
+            <div class="min-w-0 flex-1"><p class="text-xs font-bold text-slate-800 truncate">${aman(petugas ? l.post : l.name)}</p><p class="text-[11px] text-slate-500">${aman(l.date)} · ${aman(l.time)}</p></div>
+            <span class="text-[10px] font-bold ${l.status === 'HADIR' ? 'text-emerald-700' : 'text-red-600'}">${aman(l.status)}</span></div>`).join('') || '<p class="text-xs text-slate-500">Belum ada absensi.</p>'}
+        </div>
+      </section>`;
     }
 
     // ==========================================
@@ -645,7 +675,7 @@
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <!-- Kolom Kiri: Info Status & Tombol Kamera Full -->
           <div class="lg:col-span-2 space-y-6">
-            <div class="bg-gradient-to-br from-emerald-800 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
+            <div class="hanya-desktop bg-gradient-to-br from-emerald-800 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
               <div class="relative z-10">
                 <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-emerald-200 text-xs font-bold mb-4">
                   <i data-lucide="shield-check" class="w-4 h-4"></i> Verifikasi Biometrik & GPS
@@ -826,7 +856,7 @@
       lucide.createIcons();
 
       // Suara Sistem Memanggil Nama User
-      speakText(`Silakan saudara ${u.name}, arahkan wajah ke dalam bingkai dan kedipkan mata dua kali untuk absen.`);
+      speakText(`Silakan saudara ${u.name}, mundur sampai badan terlihat, arahkan wajah ke dalam bingkai, lalu kedipkan mata dua kali.`);
 
       if (!await nyalakanKamera()) return;
       const d = await pindaiKedip();
@@ -860,21 +890,21 @@
     }
 
     function updateBlinkUI() {
-      document.getElementById('blink-count-label').textContent = state.blinkCount;
-      const d1 = document.getElementById('blink-dot-1');
-      const d2 = document.getElementById('blink-dot-2');
-
-      if (state.blinkCount >= 1) {
-        d1.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500 text-slate-950 font-bold text-xs transition';
-      } else {
-        d1.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800 border border-slate-600 text-xs font-semibold text-slate-400 transition';
-      }
-
-      if (state.blinkCount >= 2) {
-        d2.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500 text-slate-950 font-bold text-xs transition';
-      } else {
-        d2.className = 'flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800 border border-slate-600 text-xs font-semibold text-slate-400 transition';
-      }
+      [1, 2].forEach(n => document.getElementById('blink-dot-' + n).style.background = state.blinkCount >= n ? '#22c55e' : '#6b7280');
+    }
+    // abu: menyiapkan, merah: wajah tidak ada, kuning: geser/mundur, biru: kedipkan, hijau: berhasil
+    function warnaBingkai(warna) {
+      const el = document.getElementById('face-oval-guide');
+      el.style.borderColor = warna;
+      el.style.boxShadow = `0 0 24px ${warna}`;
+    }
+    // Wajah harus di tengah atas dan cukup jauh agar badan sampai pinggang terlihat
+    function wajahPas(v, box) {
+      const lebar = Math.min(v.videoWidth, v.videoHeight * 0.75), tinggi = Math.min(v.videoHeight, v.videoWidth / 0.75);
+      const x = (box.x + box.width / 2 - (v.videoWidth - lebar) / 2) / lebar;
+      const y = (box.y + box.height / 2 - (v.videoHeight - tinggi) / 2) / tinggi;
+      const besar = box.height / tinggi;
+      return Math.abs(x - 0.5) < 0.14 && Math.abs(y - 0.24) < 0.11 && besar > 0.09 && besar < 0.19;
     }
 
     // ==========================================
@@ -1231,7 +1261,7 @@
     }
     async function nyalakanKamera() {
       try {
-        state.cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+        state.cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 1280 } }, audio: false });
         const v = document.getElementById('camera-video');
         v.srcObject = state.cameraStream;
         await v.play();
@@ -1252,13 +1282,18 @@
       let terbuka = 0, tertutup = false;
       state.blinkCount = 0;
       updateBlinkUI();
+      warnaBingkai('#9ca3af');
       teks.textContent = 'Menyiapkan sensor wajah...';
       try {
         await ciriWajah(v);
         teks.textContent = 'Tatap kamera, lalu kedipkan mata 2 kali perlahan';
         while (state.cameraStream === sesi) {
-          const r = await faceapi.detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 224 })).withFaceLandmarks();
-          if (r) {
+          const r = await faceapi.detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 416 })).withFaceLandmarks();
+          const pas = !!r && wajahPas(v, r.detection.box);
+          warnaBingkai(!r ? '#ef4444' : !pas ? '#facc15' : state.blinkCount >= 2 ? '#22c55e' : '#3b82f6');
+          teks.textContent = !r ? 'Wajah belum terlihat' : !pas ? 'Mundur dan posisikan wajah di bingkai' : 'Kedipkan mata dua kali';
+          if (!pas) tertutup = false;
+          if (pas) {
             const mata = (rasio(r.landmarks.getLeftEye()) + rasio(r.landmarks.getRightEye())) / 2;
             terbuka = Math.max(mata, terbuka * 0.995);
             if (!tertutup && mata < terbuka * 0.78) tertutup = true;
@@ -1287,6 +1322,7 @@
       modal.classList.add('flex');
       document.getElementById('cam-user-name').textContent = nama;
       document.getElementById('cam-gps-status').textContent = 'Perekaman wajah oleh Admin';
+      speakText('Mundur sampai badan terlihat, posisikan wajah di dalam bingkai, lalu kedipkan mata dua kali.');
       if (!await nyalakanKamera()) return '';
       const d = await pindaiKedip();
       closeFullscreenCamera();
