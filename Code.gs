@@ -7,7 +7,8 @@
  * 1. Buat Google Spreadsheet baru.
  * 2. Klik menu Extensions (Ekstensi) > Apps Script.
  * 3. Hapus kode lama di Code.gs, tempelkan seluruh kode ini.
- * 4. Jalankan fungsi `setupDatabase()` sekali saja.
+ * 4. Buat file HTML bernama `index`, tempelkan isi index.html.
+ * 4b. Jalankan fungsi `setupDatabase()` sekali saja.
  * 5. Deploy > New deployment > Web App > Execute as: Me > Who has access: Anyone.
  * 6. Salin URL /exec ke Vercel sebagai APPS_SCRIPT_URL.
  */
@@ -23,9 +24,11 @@ const SHEET_USERS = 'Users';
 const SHEET_POSTS = 'Posts';
 const SHEET_LOGS  = 'Logs';
 
-/** Halaman web ada di Vercel; Apps Script hanya menjadi API */
+/** Menampilkan file HTML bernama `index` saat URL /exec dibuka */
 function doGet() {
-  return ContentService.createTextOutput('API SATGAS aktif');
+  return HtmlService.createHtmlOutputFromFile('index')
+    .setTitle('SATGAS | Universitas Jabal Ghafur')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1.0');
 }
 
 /**
