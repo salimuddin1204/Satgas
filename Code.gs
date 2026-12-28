@@ -39,11 +39,8 @@ function setupDatabase() {
   let sUsers = ss.getSheetByName(SHEET_USERS);
   if (!sUsers) {
     sUsers = ss.insertSheet(SHEET_USERS);
-    sUsers.appendRow(['id', 'username', 'password', 'name', 'nrp', 'role', 'shift', 'postId', 'status', 'isOnSchedule']);
-    sUsers.appendRow([1, 'admin', '123', 'Dr. H. Sulaiman', 'ADM-001', 'admin', 'Full Access', 'POS-01', 'Aktif', true]);
-    sUsers.appendRow([2, 'op', '123', 'Cut Nadia, S.Kom', 'OPR-002', 'operator', '08:00 - 16:00', 'POS-01', 'Aktif', true]);
-    sUsers.appendRow([3, 'budi', '123', 'Budi Santoso', 'SEC-101', 'user', 'Shift Malam (20:00 - 08:00)', 'POS-01', 'Aktif', true]);
-    sUsers.appendRow([4, 'andi', '123', 'Andi Saputra', 'SEC-102', 'user', 'Shift Pagi (08:00 - 16:00)', 'POS-02', 'Aktif', false]);
+    sUsers.appendRow(['username', 'password', 'name', 'kta', 'role', 'shift', 'status', 'isOnSchedule']);
+    sUsers.appendRow(['admin', 'GantiSaya!', 'Administrator', 'ADM-001', 'admin', 'Full Access', 'Aktif', true]);
   }
 
   // 2. Sheet Posts (Titik Koordinat Pos Jaga)
@@ -61,7 +58,6 @@ function setupDatabase() {
   if (!sLogs) {
     sLogs = ss.insertSheet(SHEET_LOGS);
     sLogs.appendRow(['id', 'date', 'time', 'name', 'nrp', 'post', 'distance', 'status', 'note']);
-    sLogs.appendRow(['LOG-101', '2026-12-26', '20:02:15', 'Budi Santoso', 'SEC-101', 'Pos Gerbang Utama UNIGHA', '3.8 m', 'HADIR', 'Wajah & Kedip 2x Terverifikasi']);
   }
 
   return 'Setup Database Berhasil!';
@@ -87,8 +83,32 @@ function sheetToObjects(sheetName) {
         ? Utilities.formatDate(v, getDb().getSpreadsheetTimeZone(), 'yyyy-MM-dd')
         : v;
     });
+    if (obj.kta !== undefined) obj.nrp = obj.kta;
+    if (sheetName === SHEET_USERS) {
+      obj.id = idAkun(obj.username);
+      obj.role = String(obj.role).trim().toLowerCase();
+      obj.shift = String(obj.shift || '');
+    }
     return obj;
   });
+}
+
+/** ID angka yang tetap, dibuat dari username (sheet tidak perlu kolom id) */
+function idAkun(username) {
+  return String(username).toLowerCase().split('').reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 2147483647, 7);
+}
+
+/** Menambah baris sesuai nama kolom; kolom yang belum ada dibuat otomatis */
+function tambahBaris(sheetName, obj) {
+  const sheet = getDb().getSheetByName(sheetName);
+  const headers = sheet.getLastColumn() ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0] : [];
+  const nilai = Object.assign({}, obj);
+  if (headers.indexOf('kta') >= 0) { nilai.kta = nilai.nrp; delete nilai.nrp; }
+  if (sheetName === SHEET_USERS) delete nilai.id;
+  Object.keys(nilai).forEach(k => {
+    if (headers.indexOf(k) < 0) sheet.getRange(1, headers.push(k)).setValue(k);
+  });
+  sheet.appendRow(headers.map(k => nilai[k] === undefined ? '' : nilai[k]));
 }
 
 /**
@@ -149,18 +169,7 @@ function saveAttendanceLog(username, password, log) {
     const me = cekAkun(username, password);
     log.name = me.name;
     log.nrp = me.nrp;
-    const sheet = getDb().getSheetByName(SHEET_LOGS);
-    sheet.appendRow([
-      log.id,
-      log.date,
-      log.time,
-      log.name,
-      log.nrp,
-      log.post,
-      log.distance,
-      log.status,
-      log.note
-    ]);
+    tambahBaris(SHEET_LOGS, log);
     return { ok: true };
   } catch (err) {
     return { ok: false, message: err.toString() };
@@ -175,20 +184,7 @@ function addUserToSheet(username, password, user) {
     cekAkun(username, password, 'admin');
     if (sheetToObjects(SHEET_USERS).some(u => String(u.username).toLowerCase() === String(user.username).toLowerCase() || u.nrp === user.nrp))
       throw new Error('Username atau NRP sudah terdaftar');
-    const sheet = getDb().getSheetByName(SHEET_USERS);
-    sheet.appendRow([
-      user.id,
-      user.username,
-      user.password,
-      user.name,
-      user.nrp,
-      user.role,
-      user.shift,
-      user.postId,
-      user.status,
-      user.isOnSchedule
-    ]);
-    if (user.face) tulisKolom(user.id, { face: user.face, team: user.team });
+    tambahBaris(SHEET_USERS, user);
     return { ok: true };
   } catch (err) {
     return { ok: false, message: err.toString() };
@@ -204,7 +200,7 @@ function deleteUserFromSheet(username, password, id) {
     const sheet = getDb().getSheetByName(SHEET_USERS);
     const data = sheet.getDataRange().getValues();
     for (let i = 1; i < data.length; i++) {
-      if (String(data[i][0]) === String(id)) {
+      if (String(idAkun(data[i][data[0].indexOf('username')])) === String(id)) {
         sheet.deleteRow(i + 1);
         return { ok: true };
       }
@@ -220,7 +216,7 @@ function tulisKolom(id, nilai) {
   const sheet = getDb().getSheetByName(SHEET_USERS);
   const data = sheet.getDataRange().getValues();
   const headers = data[0];
-  const row = data.findIndex((r, i) => i > 0 && String(r[0]) === String(id));
+  const row = data.findIndex((r, i) => i > 0 && String(idAkun(r[headers.indexOf('username')])) === String(id));
   if (row < 0) throw new Error('Data tidak ditemukan');
   Object.keys(nilai).forEach(k => {
     let col = headers.indexOf(k);
