@@ -147,7 +147,8 @@ function getInitialData(username, password) {
         u.isOnSchedule = String(u.isOnSchedule).toUpperCase() === 'TRUE';
         // Data wajah hanya untuk Admin dan pemiliknya sendiri
         if (me.role !== 'admin' && u.id !== me.id) delete u.face;
-        if (u.id !== me.id) delete u.photo;
+        // Foto dikirim ke Admin (untuk cetak kartu) dan pemiliknya
+        if (me.role !== 'admin' && u.id !== me.id) delete u.photo;
         return u;
       }),
       posts: sheetToObjects(SHEET_POSTS),
@@ -361,12 +362,43 @@ function updatePhoto(username, password, photo) {
   }
 }
 
+/** Ubah data anggota: nama, tim, dan password (khusus Admin) */
+function updateMember(username, password, data) {
+  try {
+    cekAkun(username, password, 'admin');
+    const nama = String(data.name || '').trim();
+    const baru = String(data.password || '');
+    if (!nama) throw new Error('Nama wajib diisi');
+    if (baru && baru.length < 6) throw new Error('Password minimal 6 karakter');
+    const nilai = { name: "'" + nama, team: String(data.team || '') };
+    if (baru) nilai.password = "'" + baru;
+    tulisKolom(data.id, nilai);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, message: err.toString() };
+  }
+}
+
+/** Simpan foto anggota untuk kartu (khusus Admin) */
+function saveMemberPhoto(username, password, data) {
+  try {
+    cekAkun(username, password, 'admin');
+    const photo = String(data.photo || '');
+    if (!(/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(photo) && photo.length < 45000))
+      throw new Error('Foto tidak valid atau terlalu besar');
+    tulisKolom(data.id, { photo: photo });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, message: err.toString() };
+  }
+}
+
 /** Pintu API untuk halaman yang di-hosting di luar Apps Script (agar kamera bisa dipakai) */
 function doPost(e) {
   let hasil;
   try {
     const req = JSON.parse(e.postData.contents);
-    const api = { loginUser, getInitialData, saveAttendanceLog, addUserToSheet, deleteUserFromSheet, saveFace, savePos, updateSchedule, updateProfile, updatePhoto };
+    const api = { loginUser, getInitialData, saveAttendanceLog, addUserToSheet, deleteUserFromSheet, saveFace, savePos, updateSchedule, updateProfile, updatePhoto, updateMember, saveMemberPhoto };
     if (!Object.prototype.hasOwnProperty.call(api, req.fn)) throw new Error('Perintah tidak dikenal');
     hasil = api[req.fn].apply(null, req.args);
   } catch (err) {
