@@ -198,6 +198,8 @@
     <div id="cetak-alat">
       <button onclick="tutupCetak()">← Tutup</button>
       <label id="cetak-label-bulan">Bulan <input type="month" id="cetak-bulan" onchange="this.value&&isiCetak(this.value)"></label>
+      <button onclick="zum(0.8)" aria-label="Perkecil">−</button>
+      <button onclick="zum(1.25)" aria-label="Perbesar">+</button>
       <button onclick="window.print()">Cetak / Simpan PDF</button>
     </div>
     <div id="cetak-kertas"></div>
@@ -478,10 +480,55 @@
         : 'Gagal menyimpan ke Spreadsheet: ' + res.message, 'error');
       return res.ok;
     }
-    function catatLog(log) {
-      state.logs.unshift(log);
-      return kirim('saveAttendanceLog', log);
+    // Catatan hanya ditampilkan bila server menerimanya; tanggal & jam mengikuti server
+    async function catatLog(log) {
+      const res = await server('saveAttendanceLog', ...state.auth, log);
+      if (!res.ok) {
+        showToast('Absensi tidak tersimpan: ' + String(res.message).replace('Error: ', ''), 'error');
+        return false;
+      }
+      state.logs.unshift({ ...log, date: res.date || log.date, time: res.time || log.time });
+      return true;
     }
+
+    // ===== Jam shift (menit sejak 00.00). Ubah juga di code.gs bila jam diganti =====
+    const SHIFT = [
+      { nama: 'Pagi', kerja: '08.00–12.00', buka: 420, batasMasuk: 600, pulang: 720, tutup: 765 },
+      { nama: 'Sore', kerja: '13.00–17.00', buka: 766, batasMasuk: 900, pulang: 1020, tutup: 1080 }
+    ];
+    const jamTeks = m => String(Math.floor(m / 60)).padStart(2, '0') + '.' + String(m % 60).padStart(2, '0');
+    function menitDari(waktu) {
+      const m = String(waktu).match(/(\d{1,2})\D(\d{2})/);
+      if (!m) return 0;
+      const jam = /pm/i.test(waktu) ? Number(m[1]) % 12 + 12 : Number(m[1]);
+      return jam * 60 + Number(m[2]);
+    }
+    const menitKini = () => new Date().getHours() * 60 + new Date().getMinutes();
+    const shiftDari = waktu => menitDari(waktu) <= SHIFT[0].tutup ? 'Pagi' : 'Sore';
+    const cariLog = (u, tgl, shift, status) => state.logs.find(l => l.nrp === u.nrp && l.date === tgl && l.status === status && shiftDari(l.time) === shift);
+    // Menentukan apakah saat ini waktunya absen masuk, absen pulang, atau ditolak
+    function jendelaAbsen(u) {
+      const menit = menitKini(), s = SHIFT.find(x => menit >= x.buka && menit <= x.tutup);
+      if (!s) return { tolak: 'Di luar jam absen. Pagi ' + jamTeks(SHIFT[0].buka) + '–' + jamTeks(SHIFT[0].tutup) + ', Sore ' + jamTeks(SHIFT[1].buka) + '–' + jamTeks(SHIFT[1].tutup) + '.' };
+      const masuk = cariLog(u, hariIni(), s.nama, 'HADIR');
+      if (!masuk) return menit <= s.batasMasuk ? { jenis: 'HADIR', shift: s.nama }
+        : { tolak: `Batas absen masuk ${s.nama} pukul ${jamTeks(s.batasMasuk)} sudah lewat. Anda dianggap tidak hadir.`, telat: s };
+      if (cariLog(u, hariIni(), s.nama, 'PULANG')) return { tolak: `Absensi ${s.nama} Anda sudah lengkap.` };
+      if (menit < s.pulang) return { tolak: `Anda sudah absen masuk ${s.nama}. Absen pulang dibuka pukul ${jamTeks(s.pulang)}.` };
+      return { jenis: 'PULANG', shift: s.nama };
+    }
+    // Keadaan satu petugas pada satu tanggal dan shift
+    function statusShift(u, tgl, s) {
+      const masuk = cariLog(u, tgl, s.nama, 'HADIR'), pulang = cariLog(u, tgl, s.nama, 'PULANG');
+      let status = 'HADIR';
+      if (!masuk) {
+        if (!u.isOnSchedule || !terjadwal(u, new Date(tgl + 'T00:00'))) status = 'TIDAK BERTUGAS';
+        else if (tgl > hariIni()) status = 'BELUM ADA';
+        else status = tgl === hariIni() && menitKini() <= s.batasMasuk ? 'BELUM ABSEN' : 'TIDAK HADIR';
+      }
+      return { masuk: masuk ? masuk.time : '-', pulang: pulang ? pulang.time : '-', status };
+    }
+    const ketentuanShift = () => SHIFT.map(s => `<li><strong>${s.nama}</strong> (${s.kerja}): masuk ${jamTeks(s.buka)}–${jamTeks(s.batasMasuk)}, pulang ${jamTeks(s.pulang)}–${jamTeks(s.tutup)}.</li>`).join('');
 
     // Login Handler
     document.getElementById('login-form').addEventListener('submit', async (e) => {
@@ -505,7 +552,7 @@
     function satuPos(posts) {
       const p = posts.find(x => x.name === NAMA_POS);
       const lama = p || posts.find(x => /rektorat/i.test(x.name)) || posts[0] || { lat: 5.38985, lng: 95.9558 };
-      return [{ id: 'POS-01', name: NAMA_POS, lat: Number(lama.lat), lng: Number(lama.lng), radius: 10, diatur: !!p }];
+      return [{ id: 'POS-01', name: NAMA_POS, lat: Number(lama.lat), lng: Number(lama.lng), radius: Number(lama.radius) || 10, diatur: !!p }];
     }
 
     async function masuk(u, p) {
@@ -542,6 +589,7 @@
     function logout() {
       hapusSesi();
       saring.siapa = '';
+      fileDrive = [];
       tutupCetak();
       Object.assign(state, { currentUser: null, auth: null, pos: null });
       document.getElementById('login-form').reset();
@@ -651,7 +699,7 @@
       if (pageId === 'rekam') main.innerHTML = renderRekamWajah();
       if (pageId === 'daftar') main.innerHTML = renderDaftarAbsen();
       if (pageId === 'jadwal') main.innerHTML = renderJadwalPage();
-      if (pageId === 'laporan') main.innerHTML = renderLaporanPage();
+      if (pageId === 'laporan') { main.innerHTML = renderLaporanPage(); tampilDrive(); }
       if (pageId === 'kehadiran') main.innerHTML = renderKehadiran();
       if (pageId === 'rekap') main.innerHTML = renderRekap();
       if (pageId === 'profil') main.innerHTML = renderProfil();
@@ -694,9 +742,9 @@
         <div class="px-4 mt-5">
           ${petugas ? `          <h3 class="font-bold text-slate-800 text-sm mb-2">Riwayat Absensi</h3>
           ${riwayat.map(l => `<div class="bg-white rounded-xl p-3 mb-2 flex items-center gap-3">
-            <span class="p-2 rounded-full ${l.status === 'HADIR' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}"><i data-lucide="map-pin" class="w-4 h-4"></i></span>
+            <span class="p-2 rounded-full ${l.status !== 'DITOLAK' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}"><i data-lucide="map-pin" class="w-4 h-4"></i></span>
             <div class="min-w-0 flex-1"><p class="text-xs font-bold text-slate-800 truncate">${aman(petugas ? l.post : l.name)}</p><p class="text-[11px] text-slate-500">${lencanaHari(l.date)} ${aman(l.date)} · ${aman(l.time)}</p></div>
-            <span class="text-[10px] font-bold ${l.status === 'HADIR' ? 'text-emerald-700' : 'text-red-600'}">${aman(l.status)}</span></div>`).join('') || '<p class="text-xs text-slate-500">Belum ada absensi.</p>'}` : riwayatHari()}
+            <span class="text-[10px] font-bold ${l.status !== 'DITOLAK' ? 'text-emerald-700' : 'text-red-600'}">${aman(l.status)}</span></div>`).join('') || '<p class="text-xs text-slate-500">Belum ada absensi.</p>'}` : riwayatHari()}
         </div>
       </section>`;
     }
@@ -714,7 +762,7 @@
         ${tgl ? `<p class="text-xs text-slate-500 mb-2">${lencanaHari(tgl)} ${label.split(', ').pop()} · ${daftar.length} catatan</p>` : ''}
         ${daftar.map(l => `<div class="bg-white border border-slate-200 rounded-xl p-3 mb-2 flex items-center gap-3">
           <div class="min-w-0 flex-1"><p class="text-xs font-bold text-slate-800 truncate">${amanTeks(l.name)}</p><p class="text-[11px] text-slate-500">${amanTeks(l.time)} · ${amanTeks(l.post)}</p></div>
-          <span class="text-[10px] font-bold ${l.status === 'HADIR' ? 'text-emerald-700' : 'text-red-600'}">${amanTeks(l.status)}</span></div>`).join('') || '<p class="text-xs text-slate-500">Belum ada absensi.</p>'}
+          <span class="text-[10px] font-bold ${l.status !== 'DITOLAK' ? 'text-emerald-700' : 'text-red-600'}">${amanTeks(l.status)}</span></div>`).join('') || '<p class="text-xs text-slate-500">Belum ada absensi.</p>'}
         <button onclick="bukaCetak('${(tgl || hariIniTeks).slice(0, 7)}')" class="grad w-full rounded-xl py-3 mt-1 text-sm font-bold text-white">Print Preview Absen Hadir</button>`;
     }
     function lihatSemua(tgl) {
@@ -723,19 +771,24 @@
       navigateTo('kehadiran');
     }
 
+    // Isi lembar absen: baris per tim (minimal dua) dan tanda hadir
+    function dataAbsen(bulan) {
+      const hadir = new Set(state.logs.filter(l => l.status === 'HADIR' && String(l.date).startsWith(bulan))
+        .map(l => `${l.nrp}|${Number(String(l.date).slice(8, 10))}|${shiftDari(l.time)}`));
+      const kelompok = TIM.map((t, i) => [i + 1, anggotaTim(t)]);
+      const tanpaTim = state.users.filter(u => u.role === 'user' && !TIM.includes(u.team));
+      if (tanpaTim.length) kelompok.push(['-', tanpaTim]);
+      return { hadir, kelompok: kelompok.map(([nomor, anggota]) => [nomor, [...anggota, ...Array(Math.max(0, ISI_TIM - anggota.length)).fill(null)]]) };
+    }
+
     // Lembar "ABSEN HADIR": centang pada tanggal yang sudah absen (Pagi sebelum pukul 12.00)
     function isiCetak(bulan) {
       const [tahun, bln] = bulan.split('-').map(Number);
       const namaBulan = new Date(tahun, bln - 1, 1).toLocaleDateString('id-ID', { month: 'long' });
       const tanggal = Array.from({ length: 31 }, (_, i) => i + 1);
-      const hadir = new Set(state.logs.filter(l => l.status === 'HADIR' && String(l.date).startsWith(bulan))
-        .map(l => `${l.nrp}|${Number(String(l.date).slice(8, 10))}|${parseInt(l.time, 10) < 12 ? 'Pagi' : 'Sore'}`));
-      const kelompok = TIM.map((t, i) => [i + 1, anggotaTim(t)]);
-      const tanpaTim = state.users.filter(u => u.role === 'user' && !TIM.includes(u.team));
-      if (tanpaTim.length) kelompok.push(['-', tanpaTim]);
+      const { kelompok, hadir } = dataAbsen(bulan);
       const badan = kelompok.map(([nomor, anggota]) => {
-        const orang = [...anggota];
-        while (orang.length < ISI_TIM) orang.push(null);
+        const orang = anggota;
         return '<tbody style="border-top:3px double #000">' + orang.map((u, i) => ['Pagi', 'Sore'].map((waktu, j) => `<tr>
           ${!i && !j ? `<td rowspan="${orang.length * 2}"><b>${nomor}</b></td>` : ''}
           ${!j ? `<td rowspan="2" class="nama">${u ? amanTeks(u.name) : ''}</td>` : ''}
@@ -764,10 +817,13 @@
           ${badan}
         </table>
         <div style="margin:28px 40px 0 auto;width:220px;font-size:12px;break-inside:avoid">
-          <p>Gle Gapui, ....................</p><p>Ka. Biro Adm. Umum</p>
+          <p>Gle Gapui, <span class="tgl-cetak">${tanggalCetak()}</span></p><p>Ka. Biro Adm. Umum</p>
           <p style="margin-top:52px;font-weight:700">Jafaruddin, M. Pd</p>
         </div>`;
     }
+    // Tanggal tanda tangan = hari dicetak (diperbarui lagi tepat sebelum mencetak)
+    const tanggalCetak = () => new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    addEventListener('beforeprint', () => document.querySelectorAll('.tgl-cetak').forEach(el => el.textContent = tanggalCetak()));
     function bukaCetak(bulan) {
       document.getElementById('cetak-label-bulan').hidden = false;
       document.getElementById('cetak-kertas').classList.remove('mode-kartu');
@@ -777,6 +833,10 @@
       document.getElementById('cetak-kertas').style.zoom = Math.min(1, (innerWidth - 16) / 1100);
       document.body.classList.add('mode-cetak');
       pasangPenjaga();
+    }
+    function zum(kali) {
+      const k = document.getElementById('cetak-kertas');
+      k.style.zoom = Math.min(3, Math.max(0.2, (Number(k.style.zoom) || 1) * kali));
     }
     function tutupCetak() {
       document.getElementById('cetak').classList.add('hidden');
@@ -849,7 +909,7 @@
                     <div>
                       <p class="text-[11px] uppercase font-bold text-slate-300">Jarak ke Pos Jaga</p>
                       <p class="text-sm font-bold ${inRadius ? 'text-emerald-300' : 'text-red-300'}">
-                        ${state.simulatedDistance.toFixed(1)} Meter (Maks 10m)
+                        ${state.simulatedDistance.toFixed(1)} Meter (Maks ${post.radius} m)
                       </p>
                     </div>
                   </div>
@@ -868,7 +928,7 @@
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
               <div class="p-4 border-b border-slate-100 flex items-center justify-between">
                 <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
-                  <i data-lucide="map" class="w-4 h-4 text-emerald-600"></i> Peta Geofencing Radius 10 Meter
+                  <i data-lucide="map" class="w-4 h-4 text-emerald-600"></i> Peta Geofencing Radius ${post.radius} Meter
                 </h3>
                 <span class="text-xs font-semibold text-slate-500">UNIGHA Sigli</span>
               </div>
@@ -892,7 +952,8 @@
                 <i data-lucide="info" class="w-4 h-4"></i> Ketentuan Absensi
               </h4>
               <ul class="text-xs text-amber-900/80 space-y-1.5 list-disc pl-4">
-                <li>Wajib berada di dalam radius <strong>10 meter</strong> dari Pos Jaga.</li>
+                <li>Wajib berada di dalam radius <strong>${post.radius} meter</strong> dari Pos Jaga.</li>
+                ${ketentuanShift()}
                 <li>Absensi <strong>otomatis ditolak</strong> jika di luar jadwal.</li>
                 <li>Wajah wajib masuk bingkai & <strong>tengok kiri dan kanan</strong>.</li>
                 <li>Sistem akan memanggil nama Anda dengan suara.</li>
@@ -965,36 +1026,46 @@
     // ==========================================
     async function openFullscreenCamera() {
       const u = state.currentUser;
+      // Ambil data terbaru: titik pos, radius, jadwal, wajah, dan catatan hari ini
+      const segar = await server('getInitialData', ...state.auth);
+      if (!segar.ok) return showToast('Data tidak bisa diambil. Periksa internet.', 'error');
+      const baru = segar.users.find(x => x.id === u.id) || {};
+      Object.assign(u, { face: baru.face, team: baru.team, days: baru.days, isOnSchedule: baru.isOnSchedule });
+      state.logs = segar.logs;
+      state.posts = satuPos(segar.posts);
       if (!state.posts[0].diatur) return showToast('Titik pos belum diatur. Hubungi Admin.', 'warning');
       if (!await ambilGPS()) return;
       const post = state.pos;
+      const catatan = (status, note) => ({
+        id: 'LOG-' + Date.now(), date: hariIni(), time: new Date().toLocaleTimeString('en-GB'),
+        name: u.name, nrp: u.nrp, post: post.name, distance: state.simulatedDistance.toFixed(1) + ' m', status, note
+      });
 
       // 1. CEK JADWAL SHIFT (PRIORITAS: JIKA BUKAN JADWALNYA MAKA DITOLAK)
       if (!bolehAbsen(u)) {
-        const msg = `Mohon maaf saudara ${u.name}, absensi ditolak karena sekarang bukan jadwal Anda.`;
-        speakText(msg);
+        speakText(`Mohon maaf saudara ${u.name}, absensi ditolak karena sekarang bukan jadwal Anda.`);
         showToast('ABSEN DITOLAK: Bukan jadwal Anda!', 'error');
-        catatLog({
-          id: 'LOG-' + Date.now(),
-          date: new Date().toLocaleDateString('sv-SE'),
-          time: new Date().toLocaleTimeString('en-GB'),
-          name: u.name, nrp: u.nrp, post: post.name,
-          distance: state.simulatedDistance.toFixed(1) + ' m',
-          status: 'DITOLAK', note: 'Bukan jadwal'
-        });
+        catatLog(catatan('DITOLAK', 'Bukan jadwal'));
         return;
       }
 
-      // 2. CEK RADIUS GPS (MAKSIMAL 10 METER)
+      // 2. CEK JAM ABSEN MASUK / PULANG
+      const jendela = jendelaAbsen(u);
+      if (jendela.tolak) {
+        speakText(jendela.tolak);
+        showToast(jendela.tolak, 'error');
+        // Keterlambatan dicatat sekali saja per shift
+        if (jendela.telat && !cariLog(u, hariIni(), jendela.telat.nama, 'DITOLAK'))
+          catatLog(catatan('DITOLAK', 'Terlambat: lewat ' + jamTeks(jendela.telat.batasMasuk)));
+        return;
+      }
+
+      // 3. CEK RADIUS GPS SESUAI PENGATURAN ADMIN
       if (state.simulatedDistance > post.radius) {
-        const msg = `Mohon maaf saudara ${u.name}, Anda berada di luar radius 10 meter dari pos jaga. Jarak Anda saat ini ${state.simulatedDistance.toFixed(0)} meter.`;
-        speakText(msg);
-        showToast(`ABSEN DITOLAK: Jarak ${state.simulatedDistance.toFixed(1)}m (> 10m)!`, 'error');
+        speakText(`Mohon maaf saudara ${u.name}, Anda berada di luar radius ${post.radius} meter dari pos jaga. Jarak Anda saat ini ${state.simulatedDistance.toFixed(0)} meter.`);
+        showToast(`ABSEN DITOLAK: Jarak ${state.simulatedDistance.toFixed(1)} m (batas ${post.radius} m)`, 'error');
         return;
       }
-
-      const segar = await server('getInitialData', ...state.auth);
-      if (segar.ok) u.face = (segar.users.find(x => x.id === u.id) || {}).face;
       if (!u.face) return showToast('Wajah Anda belum terdaftar. Hubungi Admin.', 'error');
 
       // 3. BUKA KAMERA FULLSCREEN
@@ -1005,7 +1076,7 @@
       modal.classList.remove('hidden');
       modal.classList.add('flex');
       document.getElementById('cam-user-name').textContent = u.name;
-      document.getElementById('cam-gps-status').textContent = `Absensi di ${post.name} (${state.simulatedDistance.toFixed(1)} m)`;
+      document.getElementById('cam-gps-status').textContent = `Absen ${jendela.jenis === 'PULANG' ? 'pulang' : 'masuk'} ${jendela.shift} di ${post.name} (${state.simulatedDistance.toFixed(1)} m)`;
       lucide.createIcons();
 
       // Suara Sistem Memanggil Nama User
@@ -1019,17 +1090,14 @@
         showToast('Wajah tidak cocok dengan data terdaftar.', 'error');
         return closeFullscreenCamera();
       }
-      catatLog({
-        id: 'LOG-' + Date.now(),
-        date: new Date().toLocaleDateString('sv-SE'),
-        time: new Date().toLocaleTimeString('en-GB'),
-        name: u.name, nrp: u.nrp, post: post.name,
-        distance: state.simulatedDistance.toFixed(1) + ' m',
-        status: 'HADIR', note: 'Wajah & Gerakan Kepala Terverifikasi'
-      });
-      speakText(`Terima kasih saudara ${u.name}. Absensi Anda berhasil dicatat.`);
-      showToast(`Absensi ${u.name} BERHASIL!`, 'success');
       closeFullscreenCamera();
+      // Jam diperiksa lagi karena pemindaian bisa melewati batas
+      const akhir = jendelaAbsen(u);
+      if (akhir.tolak || akhir.jenis !== jendela.jenis) return showToast(akhir.tolak || 'Waktu absen berganti. Ulangi.', 'error');
+      const nama = `Absen ${akhir.jenis === 'PULANG' ? 'pulang' : 'masuk'} ${akhir.shift}`;
+      if (!await catatLog(catatan(akhir.jenis, nama + ', wajah & gerakan kepala terverifikasi'))) return;
+      speakText(`Terima kasih saudara ${u.name}. ${nama} Anda berhasil dicatat.`);
+      showToast(`${nama} BERHASIL!`, 'success');
       navigateTo(u.role === 'user' ? 'kehadiran' : 'laporan');
     }
 
@@ -1106,19 +1174,22 @@
       return `
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
           <div class="p-4 border-b border-slate-100 flex items-center justify-between">
-            <h3 class="font-bold text-slate-800">Peta Titik Gedung / Pos Jaga (Radius 10m)</h3>
+            <h3 class="font-bold text-slate-800">Peta Titik Gedung / Pos Jaga (Radius ${state.posts[0].radius} m)</h3>
           </div>
           <div id="map-container" class="h-72 w-full bg-slate-200"></div>
         </div>
         <div class="bg-white p-5 rounded-2xl space-y-3 max-w-xl">
           <h4 class="font-bold text-slate-800">${NAMA_POS}</h4>
-          <p class="text-xs font-bold ${state.posts[0].diatur ? 'text-green-700' : 'text-red-600'}">${state.posts[0].diatur ? 'Titik sudah diatur, radius 10 meter' : 'Titik belum diatur. Absensi belum bisa dipakai.'}</p>
+          <p class="text-xs font-bold ${state.posts[0].diatur ? 'text-green-700' : 'text-red-600'}">${state.posts[0].diatur ? 'Titik sudah diatur, radius ' + state.posts[0].radius + ' meter' : 'Titik belum diatur. Absensi belum bisa dipakai.'}</p>
           <label class="block text-xs font-bold text-slate-600">Koordinat (lintang, bujur)
             <input id="pos-koordinat" inputmode="text" value="${state.posts[0].diatur ? state.posts[0].lat + ', ' + state.posts[0].lng : ''}" placeholder="Tempel dari Google Maps, contoh: 5.123456, 95.123456" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal"></label>
+          <label class="block text-xs font-bold text-slate-600">Batas jarak untuk absen (meter)
+            <input id="pos-radius" type="number" min="5" max="500" step="1" value="${state.posts[0].radius}" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal"></label>
+          <p class="text-xs text-slate-500">GPS HP sering meleset 5–20 meter. Bila petugas di pos masih ditolak, naikkan batasnya.</p>
           <p id="pos-akurasi" class="text-xs text-slate-500">Berdiri di pos lalu ambil lokasi HP ini, atau ketuk atap pos pada peta satelit.</p>
           <div class="flex flex-wrap gap-2">
             <button onclick="lokasiUntukPos()" class="rounded-xl px-4 py-2 text-xs font-bold bg-slate-100 text-slate-700">Pakai lokasi saya</button>
-            <button onclick="simpanPos()" class="grad rounded-xl px-4 py-2 text-xs font-bold text-white">Simpan titik pos</button>
+            <button onclick="simpanPos()" class="grad rounded-xl px-4 py-2 text-xs font-bold text-white">Simpan titik & radius</button>
           </div>
         </div>
       `;
@@ -1127,7 +1198,7 @@
       document.getElementById('pos-koordinat').value = lat.toFixed(7) + ', ' + lng.toFixed(7);
       if (!state.mapInstance) return;
       if (state.penanda) state.penanda.remove();
-      state.penanda = L.circle([lat, lng], { radius: 10, color: '#facc15', fillOpacity: 0.35 }).addTo(state.mapInstance);
+      state.penanda = L.circle([lat, lng], { radius: Number(document.getElementById('pos-radius').value) || 10, color: '#facc15', fillOpacity: 0.35 }).addTo(state.mapInstance);
       state.mapInstance.setView([lat, lng], 19);
     }
     function lokasiUntukPos() {
@@ -1141,8 +1212,12 @@
     async function simpanPos() {
       const cocok = document.getElementById('pos-koordinat').value.trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
       if (!cocok) return showToast('Format koordinat: 5.123456, 95.123456', 'warning');
-      const data = { lat: Number(cocok[1]), lng: Number(cocok[2]) };
-      if (!await kirim('savePos', data)) return;
+      const radius = Number(document.getElementById('pos-radius').value);
+      if (!Number.isInteger(radius) || radius < 5 || radius > 500) return showToast('Batas jarak harus 5 sampai 500 meter.', 'warning');
+      const data = { lat: Number(cocok[1]), lng: Number(cocok[2]), radius };
+      const res = await server('savePos', ...state.auth, data);
+      if (!res.ok) return showToast('Gagal menyimpan: ' + res.message, 'error');
+      if (res.radius !== radius) return showToast('Code.gs di server masih versi lama, radius belum tersimpan. Deploy versi baru.', 'error');
       state.posts = satuPos([{ name: NAMA_POS, ...data }]);
       state.pos = null;
       showToast('Titik pos tersimpan.');
@@ -1157,7 +1232,15 @@
         ? state.users.filter(u => u.id === state.currentUser.id)
         : state.users.filter(u => u.role === 'user');
 
-      return renderKalender() + `
+      const panel = state.currentUser.role === 'user' ? '' : `<div class="bg-white rounded-2xl p-4 mb-6">
+          <h3 class="font-bold text-slate-800 mb-2">Atur jadwal petugas</h3>
+          <div class="flex flex-wrap gap-2">
+            <select id="pilih-petugas" aria-label="Petugas" class="flex-1 min-w-0 border rounded-xl px-3 py-2 text-sm"><option value="">Pilih petugas</option>${list.map(u => `<option value="${u.id}">${amanTeks(u.name)} (${amanTeks(teksJadwal(u))})</option>`).join('')}</select>
+            <button onclick="aturHari(document.getElementById('pilih-petugas').value)" class="grad rounded-xl px-4 py-2 text-sm font-bold">Atur jadwal</button>
+          </div>
+        </div>`;
+
+      return panel + renderKalender() + `
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="p-5 border-b border-slate-100">
             <h3 class="font-bold text-slate-800">Daftar Jadwal Jaga Petugas</h3>
@@ -1169,7 +1252,7 @@
                 <tr>
                   <th class="px-5 py-3">No. KTA</th>
                   <th class="px-5 py-3">Nama Anggota</th>
-                  <th class="px-5 py-3">Tim</th>
+                  <th class="px-5 py-3">Jadwal</th>
                   <th class="px-5 py-3">Status Hari Ini</th>
                 </tr>
               </thead>
@@ -1178,12 +1261,12 @@
                   <tr class="hover:bg-slate-50">
                     <td class="px-5 py-3.5 font-mono text-xs text-slate-500">${u.nrp}</td>
                     <td class="px-5 py-3.5"><div>${chipNama(u)}</div></td>
-                    <td class="px-5 py-3.5">${state.currentUser.role === 'user' ? (u.team ? 'Tim ' + u.team : '-') : `<select onchange="aturTim(${u.id}, this.value)" class="border rounded-lg px-2 py-1 text-xs"><option value="">-</option>${TIM.map(t => `<option value="${t}" ${t === u.team ? 'selected' : ''}>Tim ${t}</option>`).join('')}</select>`}</td>
+                    <td class="px-5 py-3.5 text-xs">${amanTeks(teksJadwal(u))}</td>
                     <td class="px-5 py-3.5">
                       <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${
                         bolehAbsen(u) ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
-                      }">${!timTanggal(new Date()) ? 'LIBUR (MINGGU)' : bolehAbsen(u) ? 'BERTUGAS' : u.isOnSchedule ? 'BUKAN GILIRAN' : 'DILIBURKAN'}</span>
-                      ${state.currentUser.role !== 'user' ? `<button onclick="aturJadwal(${u.id})" class="grad ml-2 px-3 py-1 rounded-lg text-xs font-bold">${u.isOnSchedule ? 'Liburkan' : 'Aktifkan'}</button>` : ''}
+                      }">${!u.isOnSchedule ? 'DILIBURKAN' : bolehAbsen(u) ? 'BERTUGAS' : 'BUKAN GILIRAN'}</span>
+                      ${state.currentUser.role !== 'user' ? `<button onclick="aturHari(${u.id})" class="border ml-2 px-3 py-1 rounded-lg text-xs font-bold">Atur jadwal</button><button onclick="aturJadwal(${u.id})" class="grad ml-2 px-3 py-1 rounded-lg text-xs font-bold">${u.isOnSchedule ? 'Liburkan' : 'Aktifkan'}</button>` : ''}
                     </td>
                   </tr>
                 `).join('')}
@@ -1198,9 +1281,7 @@
     // HALAMAN 5: LAPORAN ABSENSI
     // ==========================================
     function renderLaporanPage() {
-      const list = state.currentUser.role === 'user'
-        ? state.logs.filter(l => l.nrp === state.currentUser.nrp)
-        : state.logs;
+      const list = logBulan(), petugas = state.currentUser.role === 'user';
 
       return `
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
@@ -1209,11 +1290,16 @@
               <h3 class="font-bold text-slate-800">Log Kehadiran Petugas</h3>
               <p class="text-xs text-slate-500">Total tercatat: ${list.length} data</p>
             </div>
-            <button onclick="showToast('Format ekspor CSV siap disambungkan ke Google Sheets.', 'info')"
-              class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-2 transition">
-              <i data-lucide="download" class="w-4 h-4"></i> Ekspor Excel / Sheets
-            </button>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="month" aria-label="Bulan laporan" value="${bulanLaporan()}" onchange="blnPilih=this.value;navigateTo('laporan')" class="border rounded-xl px-3 py-2 text-xs">
+              ${petugas ? '' : '<button onclick="simpanKeDrive()" class="grad px-4 py-2 text-xs font-bold rounded-xl">Simpan ke Drive</button><button onclick="bukaCetak(bulanLaporan())" class="border px-4 py-2 text-xs font-bold rounded-xl">Lihat laporan</button>'}
+              <button onclick="unduhLaporan()" class="border px-4 py-2 text-xs font-bold rounded-xl">Unduh Excel</button>
+            </div>
           </div>
+          ${petugas ? '' : `<div class="p-5 border-b border-slate-100">
+            <button onclick="muatDaftarDrive()" class="text-xs font-bold text-emerald-700 underline">Tampilkan laporan tersimpan di Drive</button>
+            <ul id="daftar-drive" class="mt-2 space-y-2"></ul>
+          </div>`}
           <div class="overflow-x-auto">
             <table class="w-full text-left text-sm">
               <thead class="bg-slate-50 text-xs uppercase text-slate-500">
@@ -1237,7 +1323,7 @@
                     <td class="px-5 py-3.5 font-medium">${log.distance}</td>
                     <td class="px-5 py-3.5">
                       <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                        log.status === 'HADIR' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
+                        log.status !== 'DITOLAK' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
                       }">${log.status}</span>
                     </td>
                     <td class="px-5 py-3.5 text-xs text-slate-500">${log.note}</td>
@@ -1407,10 +1493,56 @@
     function timTanggal(d) {
       return d.getDay() ? TIM[(d.getDay() - 1) % 3] : '';
     }
-    const bolehAbsen = u => {
-      const t = timTanggal(new Date());
-      return !!(u.isOnSchedule && t && (!u.team || u.team === t));
-    };
+    // Hari tugas pilihan sendiri (0 = Minggu) mengalahkan pola tim
+    const hariTugas = u => String(u.days ?? '').split(',').filter(x => x !== '').map(Number);
+    function terjadwal(u, d) {
+      const pilihan = hariTugas(u);
+      if (pilihan.length) return pilihan.includes(d.getDay());
+      const t = timTanggal(d);
+      return !!(t && (!u.team || u.team === t));
+    }
+    const bolehAbsen = u => !!(u.isOnSchedule && terjadwal(u, new Date()));
+    const teksJadwal = u => hariTugas(u).length ? HARI.filter((h, i) => hariTugas(u).includes((i + 1) % 7)).join(', ')
+      : u.team ? 'Tim ' + u.team : 'Belum diatur (Senin–Sabtu)';
+
+    function aturHari(id) {
+      const u = state.users.find(x => String(x.id) === String(id));
+      if (!u) return showToast('Pilih petugas dulu.', 'warning');
+      const pilihan = hariTugas(u), kelas = 'mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal';
+      document.getElementById('modal-title').textContent = 'Atur jadwal ' + u.name;
+      document.getElementById('modal-body').innerHTML = `<form onsubmit="simpanJadwal(event, ${u.id})" class="space-y-4 text-xs font-bold text-slate-600">
+          <label class="block">Cara penjadwalan<select name="cara" onchange="this.form.querySelector('#isi-tim').hidden = this.value !== 'tim'; this.form.querySelector('#isi-hari').hidden = this.value !== 'hari'" class="${kelas}">
+            <option value="tim">Ikut tim (bergiliran)</option><option value="hari" ${pilihan.length ? 'selected' : ''}>Pilih hari sendiri</option></select></label>
+          <label class="block" id="isi-tim" ${pilihan.length ? 'hidden' : ''}>Tim<select name="team" class="${kelas}"><option value="">Belum ada tim</option>${TIM.map(t => {
+            const isi = anggotaTim(t).filter(x => x.id !== u.id).map(x => amanTeks(x.name)).join(', ');
+            return `<option value="${t}" ${u.team === t ? 'selected' : ''} ${timPenuh(t, u.id) ? 'disabled' : ''}>Tim ${t}: ${isi || 'masih kosong'}${timPenuh(t, u.id) ? ' (penuh)' : ''}</option>`;
+          }).join('')}</select></label>
+          <fieldset id="isi-hari" ${pilihan.length ? '' : 'hidden'}><legend class="mb-1">Hari tugas</legend><div class="grid grid-cols-2 gap-2">${HARI.map((h, i) => `<label class="flex items-center gap-2 border rounded-xl px-3 py-2"><input type="checkbox" name="hari" value="${(i + 1) % 7}" ${pilihan.includes((i + 1) % 7) ? 'checked' : ''}> ${h}</label>`).join('')}</div></fieldset>
+          <label class="block">Status<select name="aktif" class="${kelas}"><option value="ya">Aktif</option><option value="tidak" ${u.isOnSchedule ? '' : 'selected'}>Diliburkan</option></select></label>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 bg-slate-100 rounded-xl text-sm">Batal</button>
+            <button class="grad px-4 py-2 rounded-xl text-sm">Simpan jadwal</button>
+          </div>
+        </form>`;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      document.getElementById('modal-backdrop').classList.add('flex');
+    }
+    async function simpanJadwal(e, id) {
+      e.preventDefault();
+      const f = new FormData(e.target), u = state.users.find(x => x.id === id);
+      const perHari = f.get('cara') === 'hari';
+      const days = perHari ? f.getAll('hari').join(',') : '';
+      const team = perHari ? (u.team || '') : f.get('team');
+      const isOnSchedule = f.get('aktif') === 'ya';
+      if (perHari && !days) return showToast('Pilih minimal satu hari.', 'warning');
+      const res = await server('updateSchedule', ...state.auth, { id, team, days, isOnSchedule });
+      if (!res.ok) return showToast('Jadwal gagal disimpan: ' + amanTeks(res.message), 'error');
+      if (!res.days) return showToast('Code.gs di server masih versi lama, hari tugas belum tersimpan. Deploy versi baru.', 'error');
+      Object.assign(u, { team, days, isOnSchedule });
+      closeModal();
+      showToast('Jadwal ' + amanTeks(u.name) + ' tersimpan.');
+      navigateTo('jadwal');
+    }
     function gantiBulan(n) {
       geserBulan = n ? geserBulan + n : 0;
       navigateTo('jadwal');
@@ -1418,15 +1550,15 @@
     function renderKalender() {
       const kini = new Date(), awal = new Date(kini.getFullYear(), kini.getMonth() + geserBulan, 1);
       const th = awal.getFullYear(), bl = awal.getMonth();
-      const saya = state.currentUser.role === 'user' ? state.currentUser.team : '';
+      const saya = state.currentUser.role === 'user' ? state.currentUser : null;
       let sel = '<div></div>'.repeat((awal.getDay() + 6) % 7);
       for (let i = 1; i <= new Date(th, bl + 1, 0).getDate(); i++) {
         const d = new Date(th, bl, i), t = timTanggal(d);
         const hariIni = d.toDateString() === kini.toDateString();
-        sel += `<div class="rounded-lg p-1 min-h-[4.5rem] min-w-0 space-y-0.5 border ${t ? 'bg-white border-slate-200' : 'bg-slate-100 border-slate-200'} ${hariIni ? 'ring-4 ring-blue-600' : ''} ${saya && saya !== t ? 'opacity-30' : ''}">
+        sel += `<div class="rounded-lg p-1 min-h-[4.5rem] min-w-0 space-y-0.5 border ${t ? 'bg-white border-slate-200' : 'bg-slate-100 border-slate-200'} ${hariIni ? 'ring-4 ring-blue-600' : ''} ${saya && !terjadwal(saya, d) ? 'opacity-30' : ''}">
           <p class="text-left text-xs font-bold ${t ? 'text-slate-800' : 'text-red-600'}">${i}</p>
           <p class="text-[10px] font-bold ${t ? 'text-slate-500' : 'text-red-600'}">${t ? 'Tim ' + t : 'Libur'}</p>
-          ${t ? anggotaTim(t).map(u => chipNama(u, true)).join('') : ''}</div>`;
+          ${state.users.filter(u => u.role === 'user' && (u.team || hariTugas(u).length) && terjadwal(u, d)).map(u => chipNama(u, true)).join('')}</div>`;
       }
       const tombol = (n, teks) => `<button onclick="gantiBulan(${n})" class="grad px-3 py-1 rounded-lg text-xs font-bold">${teks}</button>`;
       return `<div class="bg-white rounded-2xl p-4 mb-6">
@@ -1437,24 +1569,11 @@
         <div class="grid gap-2 sm:grid-cols-3 mb-3">${TIM.map(t => `<div class="rounded-xl border border-slate-200 p-3 space-y-1"><p class="text-xs font-bold text-slate-800">Tim ${t}</p>${anggotaTim(t).map(u => chipNama(u)).join('') || '<p class="text-xs text-slate-500">Belum ada anggota</p>'}</div>`).join('')}</div>
         <p class="text-xs font-bold text-slate-800 mb-1">Pola mingguan</p>
         <div class="flex flex-wrap gap-1.5 mb-3">${HARI.map((h, i) => `<span class="rounded-lg border border-slate-200 px-2 py-1 text-xs ${i < 6 ? 'text-slate-800' : 'text-red-600 font-bold'}">${h}: <b>${i < 6 ? 'Tim ' + TIM[i % 3] : 'Libur'}</b></span>`).join('')}</div>
-        ${saya ? `<p class="text-xs mb-2">Tanggal terang adalah jadwal Tim ${saya} (tim Anda).</p>` : ''}
+        ${saya ? '<p class="text-xs mb-2">Tanggal terang adalah jadwal Anda.</p>' : ''}
         <div class="grid grid-cols-7 gap-1 text-center text-xs font-bold text-slate-500 mb-1">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(x => `<span>${x}</span>`).join('')}</div>
         <div class="grid grid-cols-7 gap-1">${sel}</div>
       </div>`;
     }
-    async function aturTim(id, team) {
-      const u = state.users.find(x => x.id === id);
-      if (timPenuh(team, id)) {
-        showToast(`Tim ${team} sudah berisi ${ISI_TIM} nama.`, 'warning');
-        return navigateTo('jadwal');
-      }
-      if (await kirim('updateSchedule', { id, team, isOnSchedule: u.isOnSchedule })) {
-        u.team = team;
-        showToast('Tim ' + u.name + ' diperbarui.');
-      }
-      navigateTo('jadwal');
-    }
-
     // Daftar absen anggota hari ini (Admin)
     // ===== Kartu anggota =====
     const LENGKUNG_DEPAN = `<svg class="lengkung" viewBox="0 0 540 856" preserveAspectRatio="none" aria-hidden="true">
@@ -1521,7 +1640,6 @@
       document.getElementById('modal-title').textContent = 'Ubah data anggota';
       document.getElementById('modal-body').innerHTML = `<form onsubmit="simpanAnggota(event, ${id})" class="space-y-3 text-xs font-bold text-slate-600">
           <label class="block">Nama lengkap<input name="name" required value="${amanTeks(u.name)}" class="${kelas}"></label>
-          <label class="block">Tim<select name="team" class="${kelas}"><option value="">Tanpa tim</option>${TIM.map(t => `<option value="${t}" ${u.team === t ? 'selected' : ''}>Tim ${t}</option>`).join('')}</select></label>
           <label class="block">Password baru (kosongkan jika tidak diubah)<input name="password" minlength="6" autocomplete="new-password" class="${kelas}"></label>
           <label class="block">Foto untuk kartu${fotoSah(u.photo) ? ' (sudah ada)' : ''}<input type="file" name="foto" accept="image/*" class="mt-1 block w-full font-normal"></label>
           <div class="flex justify-end gap-2 pt-2">
@@ -1535,12 +1653,11 @@
     async function simpanAnggota(e, id) {
       e.preventDefault();
       const form = e.target, u = state.users.find(x => x.id === id);
-      const name = form.elements.name.value.trim(), team = form.elements.team.value, password = form.elements.password.value.trim();
+      const name = form.elements.name.value.trim(), team = u.team || '', password = form.elements.password.value.trim();
       const file = form.elements.foto.files[0];
       if (!name) return showToast('Nama wajib diisi.', 'warning');
-      if (team !== (u.team || '') && timPenuh(team, id)) return showToast(`Tim ${team} sudah penuh.`, 'warning');
       if (!await kirim('updateMember', { id, name, team, password })) return;
-      Object.assign(u, { name, team });
+      u.name = name;
       if (file) {
         const photo = await kecilkanFoto(file);
         if (!photo) return showToast('Data tersimpan, tetapi foto tidak bisa dibaca. Gunakan JPG atau PNG.', 'warning');
@@ -1577,21 +1694,17 @@
     function renderDaftarAbsen() {
       const tgl = new Date().toLocaleDateString('sv-SE');
       const baris = state.users.filter(u => u.role === 'user').map(u => {
-        const log = state.logs.filter(l => l.nrp === u.nrp && l.date === tgl);
-        const hadir = log.find(l => l.status === 'HADIR');
-        const status = hadir ? 'HADIR' : log.length ? 'DITOLAK' : bolehAbsen(u) ? 'BELUM ABSEN' : 'TIDAK BERTUGAS';
-        const warna = { HADIR: 'bg-blue-100 text-blue-900', DITOLAK: 'bg-red-100 text-red-700', 'BELUM ABSEN': 'bg-amber-100 text-amber-800' }[status] || 'bg-slate-100 text-slate-600';
-        return `<tr class="border-t"><td class="p-3 font-mono text-xs">${u.nrp}</td><td class="p-3 font-semibold">${u.name}</td><td class="p-3">${u.team ? 'Tim ' + u.team : '-'}</td><td class="p-3">${hadir ? hadir.time : '-'}</td><td class="p-3"><span class="px-2 py-1 rounded-full text-[11px] font-bold ${warna}">${status}</span></td><td class="p-3"><button onclick="rekamUlang(${u.id})" class="grad px-3 py-1 rounded-lg text-xs font-bold">${u.face ? 'Rekam ulang' : 'Rekam wajah'}</button></td></tr>`;
+        const sel = SHIFT.map(x => {
+          const k = statusShift(u, tgl, x);
+          const warna = { HADIR: 'bg-blue-100 text-blue-900', 'TIDAK HADIR': 'bg-red-100 text-red-700', 'BELUM ABSEN': 'bg-amber-100 text-amber-800' }[k.status] || 'bg-slate-100 text-slate-600';
+          return `<td class="p-3"><span class="px-2 py-1 rounded-full text-[11px] font-bold ${warna}">${k.status}</span>${k.status === 'HADIR' ? `<p class="text-[11px] mt-1">${k.masuk} – ${k.pulang}</p>` : ''}</td>`;
+        }).join('');
+        return `<tr class="border-t"><td class="p-3 font-mono text-xs">${u.nrp}</td><td class="p-3 font-semibold">${u.name}</td>${sel}<td class="p-3"><button onclick="rekamUlang(${u.id})" class="grad px-3 py-1 rounded-lg text-xs font-bold">${u.face ? 'Rekam ulang' : 'Rekam wajah'}</button></td></tr>`;
       }).join('');
       const isian = (name, label) => `<label class="text-xs font-bold text-slate-600">${label}<input name="${name}" required class="mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal"></label>`;
-      const pilih = (name, label, opsi) => `<label class="text-xs font-bold text-slate-600">${label}<select name="${name}" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal">${opsi.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
       return `<form onsubmit="daftarPetugas(event)" class="bg-white rounded-2xl p-4 mb-6 grid gap-3 sm:grid-cols-3">
         <h3 class="sm:col-span-3 font-bold text-slate-800">Daftarkan Petugas Baru</h3>
         ${isian('name', 'Nama lengkap')}<label class="text-xs font-bold text-slate-600">No. KTA (otomatis)<input name="nrp" readonly value="${ktaBerikut('user')}" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal bg-slate-100"></label>${isian('username', 'Username')}${isian('password', 'Password')}
-        ${pilih('team', 'Tim', TIM.map(t => [t, 'Tim ' + t]))}
-        <label class="text-xs font-bold text-slate-600">Satu tim dengan<select name="rekan" onchange="pilihRekan(this)" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal">
-          <option value="">Tidak dikaitkan</option>${state.users.filter(u => u.role === 'user').map(u => `<option value="${u.id}" ${timPenuh(u.team) ? 'disabled' : ''}>${amanTeks(u.name)} (${u.team ? 'Tim ' + amanTeks(u.team) + (timPenuh(u.team) ? ', penuh' : '') : 'belum ada tim'})</option>`).join('')}
-        </select></label>
         <div class="sm:col-span-3 grid grid-cols-2 gap-2">
           <button value="data" class="border-2 border-emerald-600 text-emerald-700 rounded-xl py-2 text-sm font-bold">Simpan data saja</button>
           <button value="wajah" class="grad rounded-xl py-2 text-sm font-bold">Simpan & rekam wajah</button>
@@ -1599,7 +1712,7 @@
       </form>
       <div class="bg-white rounded-2xl overflow-x-auto">
         <p class="p-4 font-bold text-slate-800">Kehadiran ${lencanaHari(tgl)} ${new Date().toLocaleDateString('id-ID', { dateStyle: 'long' })}</p>
-        <table class="w-full text-left text-sm"><thead class="bg-slate-50"><tr><th class="p-3">No. KTA</th><th class="p-3">Nama</th><th class="p-3">Tim</th><th class="p-3">Jam masuk</th><th class="p-3">Status</th><th class="p-3">Data wajah</th></tr></thead><tbody>${baris}</tbody></table>
+        <table class="w-full text-left text-sm"><thead class="bg-slate-50"><tr><th class="p-3">No. KTA</th><th class="p-3">Nama</th><th class="p-3">Pagi</th><th class="p-3">Sore</th><th class="p-3">Data wajah</th></tr></thead><tbody>${baris}</tbody></table>
       </div>`;
     }
 
@@ -1732,12 +1845,6 @@
       closeFullscreenCamera();
       return d ? JSON.stringify(Array.from(d)) : '';
     }
-    // Rekan yang sudah punya tim menentukan tim anggota baru
-    function pilihRekan(pilihan) {
-      const rekan = state.users.find(u => String(u.id) === pilihan.value);
-      if (rekan && TIM.includes(rekan.team)) pilihan.form.elements.team.value = rekan.team;
-    }
-
     // Data disimpan lebih dulu; bila perekaman wajah batal atau gagal, data tidak hilang
     let sedangDaftar = false;
     async function daftarPetugas(e) {
@@ -1747,13 +1854,6 @@
       const f = Object.fromEntries(new FormData(e.target));
       if (state.users.some(u => u.username.toLowerCase() === f.username.toLowerCase()))
         return showToast('Username sudah terdaftar.', 'warning');
-      const rekan = state.users.find(u => String(u.id) === f.rekan);
-      delete f.rekan;
-      if (rekan && TIM.includes(rekan.team)) f.team = rekan.team;
-      if (timPenuh(f.team)) return showToast(`Tim ${f.team} sudah berisi ${ISI_TIM} nama. Pilih tim lain.`, 'warning');
-      // Rekan yang pindah tim butuh tempat untuk dua orang
-      if (rekan && rekan.team !== f.team && anggotaTim(f.team).length > ISI_TIM - 2)
-        return showToast(`Tim ${f.team} tidak cukup untuk dua orang. Pilih tim lain.`, 'warning');
       const baru = { ...f, id: Date.now(), role: 'user', status: 'Aktif', isOnSchedule: true };
       sedangDaftar = true;
       const tersimpan = await kirim('addUserToSheet', baru);
@@ -1761,8 +1861,6 @@
       if (!tersimpan) return;
       state.users.push(baru);
       showToast('Data ' + amanTeks(baru.name) + ' tersimpan.');
-      if (rekan && rekan.team !== f.team && await kirim('updateSchedule', { id: rekan.id, isOnSchedule: rekan.isOnSchedule, team: f.team }))
-        rekan.team = f.team;
       navigateTo('daftar');
       if (rekam) await rekamUlang(baru.id);
     }
@@ -1789,10 +1887,7 @@
       const waktu = harian ? tglPilih || hariIni() : blnPilih || hariIni().slice(0, 7);
       const anggota = state.users.filter(u => u.role === 'user' && (!saring.siapa || u.nrp === saring.siapa));
       const logs = u => state.logs.filter(l => l.nrp === u.nrp && String(l.date).startsWith(waktu));
-      const ringkas = list => {
-        const hadir = list.find(l => l.status === 'HADIR');
-        return [hadir ? hadir.time : '-', hadir ? 'HADIR' : list.length ? 'DITOLAK' : 'BELUM ADA'];
-      };
+      const perShift = (u, t) => SHIFT.map(x => { const k = statusShift(u, t, x); return [x.nama, k.masuk, k.pulang, k.status]; });
       const hari = list => {
         const hadir = new Set(list.filter(l => l.status === 'HADIR').map(l => l.date));
         const tolak = new Set(list.filter(l => l.status === 'DITOLAK' && !hadir.has(l.date)).map(l => l.date));
@@ -1801,13 +1896,13 @@
       const total = anggota.reduce((t, u) => { const [h, x] = hari(logs(u)); return [t[0] + h, t[1] + x]; }, [0, 0]);
       let kepala, baris;
       if (harian) {
-        kepala = ['Hari', 'No. KTA', 'Nama', 'Jam masuk', 'Status'];
-        baris = anggota.map(u => [namaHari(waktu), u.nrp, u.name, ...ringkas(logs(u))]);
+        kepala = ['Hari', 'No. KTA', 'Nama', 'Shift', 'Jam masuk', 'Jam pulang', 'Status'];
+        baris = anggota.flatMap(u => perShift(u, waktu).map(x => [namaHari(waktu), u.nrp, u.name, ...x]));
       } else if (saring.siapa) {
         // Satu anggota sebulan: rincian per tanggal
-        kepala = ['Hari', 'Tanggal', 'Nama', 'Jam masuk', 'Status'];
+        kepala = ['Hari', 'Tanggal', 'Nama', 'Shift', 'Jam masuk', 'Jam pulang', 'Status'];
         baris = anggota.flatMap(u => [...new Set(logs(u).map(l => l.date))].sort()
-          .map(t => [namaHari(t), t, u.name, ...ringkas(logs(u).filter(l => l.date === t))]));
+          .flatMap(t => perShift(u, t).map(x => [namaHari(t), t, u.name, ...x])));
       } else {
         kepala = ['No. KTA', 'Nama', 'Hari hadir', 'Hari ditolak'];
         baris = anggota.map(u => [u.nrp, u.name, ...hari(logs(u))]);
@@ -1825,21 +1920,14 @@
           <label>Anggota<select onchange="saring.siapa=this.value;navigateTo('kehadiran')" class="${gaya}">${opsi('', 'Semua anggota', saring.siapa)}${state.users.filter(u => u.role === 'user').map(u => opsi(u.nrp, u.name, saring.siapa)).join('')}</select></label>
           <label>Periode<select onchange="saring.periode=this.value;navigateTo('kehadiran')" class="${gaya}">${opsi('hari', 'Per hari', saring.periode)}${opsi('bulan', 'Per bulan', saring.periode)}</select></label>
           <label>${harian ? 'Tanggal' : 'Bulan'}<input type="${harian ? 'date' : 'month'}" value="${waktu}" onchange="${harian ? 'tglPilih' : 'blnPilih'}=this.value;navigateTo('kehadiran')" class="${gaya}"></label>
-          <div class="flex gap-2"><button onclick="unduhKehadiran()" class="flex-1 rounded-xl px-3 py-2.5 bg-slate-100 text-slate-700">Unduh CSV</button>${state.currentUser.role !== 'user' ? `<button onclick="bukaCetak('${waktu.slice(0, 7)}')" class="grad flex-1 rounded-xl px-3 py-2.5 text-white">Print Preview</button>` : ''}</div>
+          <div class="flex gap-2"><button onclick="unduhKehadiran()" class="flex-1 rounded-xl px-3 py-2.5 bg-slate-100 text-slate-700">Unduh Excel</button>${state.currentUser.role !== 'user' ? `<button onclick="bukaCetak('${waktu.slice(0, 7)}')" class="grad flex-1 rounded-xl px-3 py-2.5 text-white">Print Preview</button>` : ''}</div>
         </div>
         <div class="grid grid-cols-2 gap-3 mb-3">${kotak(total[0], harian ? 'Hadir' : 'Total hari hadir', '#16a34a')}${kotak(total[1], harian ? 'Ditolak' : 'Total hari ditolak', '#dc2626')}</div>`
         + (baris.length ? tabel(kepala, baris.map(b => b.map((x, i) => kepala[i] === 'Hari' ? lencana(x) : aman(x)))) : '<p class="bg-white rounded-2xl p-4 text-sm text-slate-500">Belum ada data pada periode ini.</p>');
     }
-    function unduhCSV(nama, isi) {
-      const csv = isi.map(b => b.map(x => `"${String(x).replace(/"/g, '""').replace(/^[=+@-]/, "'$&")}"`).join(',')).join('\n');
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
-      a.download = nama;
-      a.click();
-    }
     function unduhKehadiran() {
       const { waktu, kepala, baris } = dataKehadiran();
-      unduhCSV(`kehadiran-${waktu}.csv`, [kepala, ...baris]);
+      unduhExcel(`kehadiran-${waktu}.xlsx`, wb => lembarTabel(wb, 'Kehadiran', 'KEHADIRAN PETUGAS', waktu.length > 7 ? waktu : namaBulanPanjang(waktu), kepala, baris));
     }
 
     // Satu hari dihitung sekali; hadir mengalahkan ditolak
@@ -1853,16 +1941,189 @@
       });
     }
     function renderRekap() {
-      return `<div class="flex gap-2 mb-3"><input type="month" value="${blnPilih || hariIni().slice(0, 7)}" onchange="blnPilih=this.value;navigateTo('rekap')" class="rounded-xl px-3 py-2 text-sm"><button onclick="unduhRekap()" class="grad rounded-xl px-4 py-2 text-xs font-bold text-white">Unduh CSV</button></div>`
+      return `<div class="flex gap-2 mb-3"><input type="month" value="${blnPilih || hariIni().slice(0, 7)}" onchange="blnPilih=this.value;navigateTo('rekap')" class="rounded-xl px-3 py-2 text-sm"><button onclick="unduhRekap()" class="grad rounded-xl px-4 py-2 text-xs font-bold text-white">Unduh Excel</button></div>`
         + tabel(['No. KTA', 'Nama', 'Hari hadir', 'Hari ditolak'], dataRekap());
     }
     function unduhRekap() {
-      const csv = [['No. KTA', 'Nama', 'Hari hadir', 'Hari ditolak'], ...dataRekap()]
-        .map(b => b.map(x => `"${String(x).replace(/"/g, '""').replace(/^[=+@-]/, "'$&")}"`).join(',')).join('\n');
+      const bulan = bulanLaporan();
+      unduhExcel(`rekap-${bulan}.xlsx`, wb => lembarTabel(wb, 'Rekap', 'REKAP KEHADIRAN BULANAN', namaBulanPanjang(bulan), ['No. KTA', 'Nama', 'Hari hadir', 'Hari ditolak'], dataRekap()));
+    }
+
+    // ===== Laporan Excel (.xlsx) =====
+    let excelSiap;
+    function muatExcel() {
+      return excelSiap || (excelSiap = new Promise((ya, tidak) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+        s.onload = ya;
+        s.onerror = () => { excelSiap = null; s.remove(); tidak(new Error('Modul Excel gagal dimuat')); };
+        document.head.appendChild(s);
+      }));
+    }
+    const namaBulanPanjang = bulan => new Date(bulan + '-01T00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+    const isiWarna = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+    const GARIS = { style: 'thin' };
+    const KOTAK = { top: GARIS, left: GARIS, bottom: GARIS, right: GARIS };
+    function logoUnigha() {
+      const el = document.createElement('div');
+      el.className = 'logo-unigha';
+      document.body.appendChild(el);
+      const hasil = (getComputedStyle(el).backgroundImage.match(/data:image\/png;base64,[A-Za-z0-9+/=]+/) || [''])[0];
+      el.remove();
+      return hasil;
+    }
+    // Lembar baru dengan kop yang sama seperti laporan cetak; mengembalikan baris kosong pertama
+    function lembarBerkop(wb, nama, jumlahKolom, judul, keterangan) {
+      const ws = wb.addWorksheet(nama, { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+        margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0, footer: 0 } } });
+      const tulis = (baris, teks, ukuran, tebal) => {
+        ws.mergeCells(baris, 1, baris, jumlahKolom);
+        const c = ws.getCell(baris, 1);
+        c.value = teks;
+        c.font = { name: 'Cambria', size: ukuran, bold: tebal };
+        c.alignment = { horizontal: 'center', vertical: 'middle' };
+      };
+      tulis(1, 'YAYASAN PEMBANGUNAN KAMPUS JABAL GHAFUR', 12);
+      tulis(2, 'UNIVERSITAS JABAL GHAFUR', 18, true);
+      tulis(3, 'GLE GAPUI - SIGLI', 10, true);
+      tulis(4, 'Alamat: Glegapui Sigli. Jln. Sigli-Lamlo · Email: unigha@unigha.ac.id · Website: www.unigha.ac.id', 8);
+      for (let k = 1; k <= jumlahKolom; k++) ws.getCell(4, k).border = { bottom: { style: 'medium' } };
+      tulis(6, judul, 13, true);
+      tulis(7, 'SECURITY KAMPUS UNIVERSITAS JABAL GHAFUR', 13);
+      tulis(8, keterangan, 10);
+      const logo = logoUnigha();
+      if (logo) ws.addImage(wb.addImage({ base64: logo, extension: 'png' }), { tl: { col: 0.2, row: 0.1 }, ext: { width: 66, height: 64 } });
+      return 10;
+    }
+    function tandaTangan(ws, baris, jumlahKolom, lebar) {
+      ['Gle Gapui, ' + tanggalCetak(), 'Ka. Biro Adm. Umum', '', '', 'Jafaruddin, M. Pd'].forEach((teks, i) => {
+        ws.mergeCells(baris + i, jumlahKolom - lebar + 1, baris + i, jumlahKolom);
+        const c = ws.getCell(baris + i, jumlahKolom - lebar + 1);
+        c.value = teks;
+        c.font = { bold: i === 4 };
+      });
+    }
+    // Tabel biasa (log, kehadiran, rekap); kolom "Hari" berlatar hijau
+    function lembarTabel(wb, nama, judul, keterangan, kepala, baris) {
+      const ws = wb.worksheets.length, n = kepala.length;
+      const lembar = lembarBerkop(wb, nama, n, judul, keterangan);
+      const s = wb.worksheets[ws];
+      kepala.forEach((k, i) => s.getColumn(i + 1).width = Math.min(45, Math.max(12, k.length + 4, ...baris.map(b => String(b[i] ?? '').length + 3))));
+      [kepala, ...baris].forEach((isi, r) => isi.forEach((nilai, i) => {
+        const c = s.getCell(lembar + r, i + 1);
+        c.value = nilai ?? '';
+        c.border = KOTAK;
+        c.alignment = { vertical: 'middle', horizontal: r ? 'left' : 'center' };
+        if (!r) { c.font = { bold: true }; c.fill = isiWarna('FFDBEAFE'); }
+        else if (kepala[i] === 'Hari' && nilai !== '-') { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = isiWarna('FF15803D'); }
+      }));
+      tandaTangan(s, lembar + baris.length + 3, n, Math.min(2, n));
+    }
+    // Lembar "ABSEN HADIR" sebulan, susunannya sama dengan Print Preview
+    function lembarAbsen(wb, bulan) {
+      const [tahun, bln] = bulan.split('-').map(Number);
+      const awal = lembarBerkop(wb, 'Absen Hadir', 34, 'ABSEN HADIR', 'BULAN ' + namaBulanPanjang(bulan).toUpperCase());
+      const s = wb.getWorksheet('Absen Hadir');
+      [6, 24, 12].forEach((w, i) => s.getColumn(i + 1).width = w);
+      for (let d = 1; d <= 31; d++) s.getColumn(d + 3).width = 4.6;
+      const sel = (r, k, nilai, gaya = {}) => {
+        const c = s.getCell(r, k);
+        c.value = nilai;
+        c.border = KOTAK;
+        c.alignment = { horizontal: 'center', vertical: 'middle' };
+        Object.assign(c, gaya);
+        return c;
+      };
+      ['TIM', 'NAMA', 'PAGI / SORE'].forEach((t, i) => {
+        for (let r = 0; r < 3; r++) sel(awal + r, i + 1, t, { font: { bold: true, size: 9 } });
+        s.mergeCells(awal, i + 1, awal + 2, i + 1);
+      });
+      for (let d = 1; d <= 31; d++) sel(awal, d + 3, 'TANGGAL', { font: { bold: true } });
+      s.mergeCells(awal, 4, awal, 34);
+      for (let d = 1; d <= 31; d++) {
+        const ada = new Date(tahun, bln - 1, d).getMonth() === bln - 1;
+        sel(awal + 1, d + 3, d, { font: { bold: true, size: 9 } });
+        sel(awal + 2, d + 3, ada ? namaHari(`${bulan}-${String(d).padStart(2, '0')}`).slice(0, 3) : '',
+          ada ? { font: { bold: true, size: 8, color: { argb: 'FFFFFFFF' } }, fill: isiWarna('FF15803D') } : {});
+      }
+      const { kelompok, hadir } = dataAbsen(bulan);
+      let r = awal + 3;
+      kelompok.forEach(([nomor, anggota]) => {
+        const mulai = r;
+        anggota.forEach(u => {
+          ['Pagi', 'Sore'].forEach((waktu, j) => {
+            sel(r + j, 1, nomor, { font: { bold: true } });
+            sel(r + j, 2, u ? String(u.name) : '', { font: { bold: true }, alignment: { vertical: 'middle', wrapText: true } });
+            sel(r + j, 3, waktu);
+            for (let d = 1; d <= 31; d++) sel(r + j, d + 3, u && hadir.has(`${u.nrp}|${d}|${waktu}`) ? '✓' : '');
+          });
+          s.mergeCells(r, 2, r + 1, 2);
+          r += 2;
+        });
+        if (r > mulai) s.mergeCells(mulai, 1, r - 1, 1);
+      });
+      tandaTangan(s, r + 2, 34, 8);
+    }
+    async function buatExcel(isi) {
+      await muatExcel();
+      const wb = new ExcelJS.Workbook();
+      isi(wb);
+      return new Uint8Array(await wb.xlsx.writeBuffer());
+    }
+    function unduhFile(nama, data) {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }));
-      a.download = `rekap-${blnPilih || hariIni().slice(0, 7)}.csv`;
+      a.href = URL.createObjectURL(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = nama;
       a.click();
+    }
+    async function unduhExcel(nama, isi) {
+      try { unduhFile(nama, await buatExcel(isi)); }
+      catch (e) { showToast('Excel gagal dibuat. Periksa internet lalu coba lagi.', 'error'); }
+    }
+
+    // ===== Laporan bulanan: log + lembar Absen Hadir =====
+    const bulanLaporan = () => blnPilih || hariIni().slice(0, 7);
+    const logBulan = () => state.logs.filter(l => String(l.date).startsWith(bulanLaporan())
+      && (state.currentUser.role !== 'user' || l.nrp === state.currentUser.nrp));
+    function isiLaporan(wb) {
+      const bulan = bulanLaporan();
+      lembarTabel(wb, 'Log Kehadiran', 'LOG KEHADIRAN PETUGAS', namaBulanPanjang(bulan),
+        ['Hari', 'Tanggal', 'Jam', 'Nama Anggota', 'No. KTA', 'Pos Jaga', 'Jarak', 'Status', 'Keterangan'],
+        logBulan().map(l => [namaHari(l.date), l.date, l.time, l.name, l.nrp, l.post, l.distance, l.status, l.note]));
+      if (state.currentUser.role !== 'user') lembarAbsen(wb, bulan);
+    }
+    const unduhLaporan = () => unduhExcel(`laporan-satgas-${bulanLaporan()}.xlsx`, isiLaporan);
+
+    let fileDrive = [];
+    function tampilDrive() {
+      const el = document.getElementById('daftar-drive');
+      if (!el) return;
+      el.innerHTML = fileDrive.map(f => `<li class="flex items-center justify-between gap-3 border border-slate-200 rounded-xl px-3 py-2">
+          <span class="text-xs font-semibold text-slate-800 min-w-0 break-all">${amanTeks(f.nama)}</span>
+          <a href="${amanTeks(f.url)}" target="_blank" rel="noopener" class="grad shrink-0 rounded-lg px-4 py-2 text-xs font-bold">Buka</a></li>`).join('');
+    }
+    async function simpanKeDrive() {
+      let data;
+      muat('Membuat file Excel…');
+      try { data = await buatExcel(isiLaporan); }
+      catch (e) { return showToast('Excel gagal dibuat. Periksa internet lalu coba lagi.', 'error'); }
+      finally { muat(); }
+      let biner = '';
+      for (let i = 0; i < data.length; i += 8192) biner += String.fromCharCode(...data.subarray(i, i + 8192));
+      const jam = new Date().toLocaleTimeString('en-GB').replace(/:/g, '');
+      const res = await server('simpanLaporan', ...state.auth, { nama: `Laporan SATGAS ${bulanLaporan()} (${hariIni()} ${jam}).xlsx`, isi: btoa(biner) });
+      if (!res.ok) return showToast(/Perintah tidak dikenal/.test(res.message)
+        ? 'Code.gs di server masih versi lama. Deploy versi baru dulu.' : 'Gagal menyimpan ke Drive: ' + amanTeks(res.message), 'error');
+      fileDrive.unshift(res);
+      tampilDrive();
+      showToast(res.dibagikan ? 'Laporan tersimpan di Drive. Ketuk Buka.' : 'Tersimpan di Drive, tetapi hanya pemilik Drive yang bisa membukanya.', res.dibagikan ? 'success' : 'warning');
+    }
+    async function muatDaftarDrive() {
+      const res = await server('daftarLaporan', ...state.auth);
+      if (!res.ok) return showToast('Daftar laporan gagal diambil: ' + amanTeks(res.message), 'error');
+      fileDrive = res.files;
+      tampilDrive();
+      if (!fileDrive.length) showToast('Belum ada laporan di Drive.', 'info');
     }
 
     function renderProfil() {
