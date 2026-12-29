@@ -107,8 +107,14 @@
     #bottom-nav .tengah span{background:#2563eb;border-color:#0a1a44}
     #cam-frame{position:relative;width:min(100vw,calc(75vh - 110px));width:min(100vw,calc(75dvh - 110px));aspect-ratio:3/4;flex:none;overflow:hidden}
     #face-oval-guide{position:absolute;left:50%;top:42%;width:74%;aspect-ratio:1;transform:translate(-50%,-50%);border:5px solid #9ca3af;border-radius:50%;transition:border-color .2s;pointer-events:none}
-    .titik-kedip{width:16px;height:16px;border-radius:99px;background:#6b7280;border:2px solid #fff;transition:background .2s}
+    .titik-kedip{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-style:normal;border-radius:99px;background:#6b7280;border:2px solid #fff;transition:background .2s}
     #cam-badge{position:absolute;left:50%;top:3%;transform:translateX(-50%);width:max-content;max-width:90%;background:rgba(0,0,0,.72);color:#fff;border-radius:12px;padding:8px 14px;text-align:center}
+    #cam-isyarat{position:absolute;left:50%;top:70%;transform:translateX(-50%);display:none;flex-direction:column;align-items:center;gap:6px;background:rgba(0,0,0,.72);color:#fff;border-radius:16px;padding:10px 18px;white-space:nowrap}
+    #cam-isyarat .mata{display:flex;gap:16px}
+    #cam-isyarat .mata i{width:40px;height:26px;border-radius:50%;background:radial-gradient(circle,#0f172a 0 7px,#fff 8px);animation:kedip 1.4s infinite}
+    #cam-isyarat b::after{content:"Buka mata";animation:aba 1.4s infinite}
+    @keyframes kedip{0%,55%,85%,100%{transform:scaleY(1)}62%,78%{transform:scaleY(.1)}}
+    @keyframes aba{0%,55%,85%,100%{content:"Buka mata"}62%,78%{content:"Tutup mata"}}
     #cam-timer{width:52px;height:52px;border-radius:50%;background:#fff;border:4px solid #16a34a;color:#111827;font:700 13px Inter,sans-serif;display:flex;align-items:center;justify-content:center}
     #cam-cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);color:#fff;font-size:11px;line-height:1.5;padding:8px 12px}
     #gerbang-instal{position:fixed;inset:0;z-index:200;background:#0a1a44;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:28px;text-align:center}
@@ -282,11 +288,12 @@
           <p id="cam-persen" class="text-sm font-bold">0%</p>
           <p id="cam-instruction-text" class="text-xs" aria-live="assertive"></p>
         </div>
+        <div id="cam-isyarat" aria-hidden="true"><div class="mata"><i></i><i></i></div><b></b></div>
         <div id="cam-cap"></div>
       </div>
     </div>
     <div class="flex justify-center items-center gap-3 py-5 text-white text-sm">
-      <span>Kedipan</span><span id="blink-dot-1" class="titik-kedip"></span><span id="blink-dot-2" class="titik-kedip"></span>
+      <span>Kedipan</span><span id="blink-dot-1" class="titik-kedip">1</span><span id="blink-dot-2" class="titik-kedip">2</span>
     </div>
   </div>
 
@@ -909,6 +916,7 @@
     // Tampilkan arahan; suara hanya saat arahan berubah agar tidak bertumpuk
     function arahkan(warna, teks, persen) {
       warnaBingkai(warna);
+      document.getElementById('cam-isyarat').style.display = warna === '#3b82f6' ? 'flex' : 'none';
       const el = document.getElementById('cam-instruction-text');
       if (el.textContent !== teks) el.textContent = teks;
       document.getElementById('cam-persen').textContent = persen + '%';
@@ -918,15 +926,29 @@
         speakText(teks);
       }
     }
+    let suaraBip;
+    function bip(nada) {
+      try {
+        suaraBip = suaraBip || new (window.AudioContext || window.webkitAudioContext)();
+        suaraBip.resume();
+        const o = suaraBip.createOscillator();
+        o.frequency.value = nada;
+        o.connect(suaraBip.destination);
+        o.start();
+        o.stop(suaraBip.currentTime + 0.15);
+      } catch (e) {}
+    }
     // Arahan posisi wajah terhadap lingkaran; kosong berarti posisi sudah pas
-    function arahanPosisi(v, box) {
+    function arahanPosisi(v, box, longgar) {
       const lebar = Math.min(v.videoWidth, v.videoHeight * 0.75), tinggi = Math.min(v.videoHeight, v.videoWidth / 0.75);
       const x = (box.x + box.width / 2 - (v.videoWidth - lebar) / 2) / lebar;
       const y = (box.y + box.height / 2 - (v.videoHeight - tinggi) / 2) / tinggi;
       const besar = box.height / tinggi;
-      if (besar < 0.24) return 'Dekatkan wajah';
-      if (besar > 0.54) return 'Jauhkan sedikit';
-      if (Math.abs(x - 0.5) > 0.15 || Math.abs(y - 0.43) > 0.13) return 'Posisikan wajah di tengah lingkaran';
+      // longgar: setelah posisi pas, gerakan kecil tidak membatalkan kedipan
+      const t = longgar ? 0.08 : 0;
+      if (besar < 0.22 - t) return 'Dekatkan wajah';
+      if (besar > 0.68 + t) return 'Jauhkan sedikit';
+      if (Math.abs(x - 0.5) > 0.22 + t || Math.abs(y - 0.46) > 0.2 + t) return 'Posisikan wajah di tengah lingkaran';
       return '';
     }
 
@@ -1315,7 +1337,7 @@
       const sesi = state.cameraStream;
       const jarak = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
       const rasio = p => (jarak(p[1], p[5]) + jarak(p[2], p[4])) / (2 * jarak(p[0], p[3]));
-      let terbuka = 0, tertutup = false, batas = 0;
+      let terbuka = 0, tertutup = false, batas = 0, pernahPas = false, hilang = 0;
       state.blinkCount = 0;
       updateBlinkUI();
       ucapan = '';
@@ -1339,24 +1361,31 @@
           }
           document.getElementById('cam-timer').textContent = `0${Math.floor(sisa / 60)}:${String(sisa % 60).padStart(2, '0')}`;
           cap();
-          const r = await faceapi.detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 416 })).withFaceLandmarks();
+          const r = await faceapi.detectSingleFace(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 224 })).withFaceLandmarks();
           if (state.cameraStream !== sesi) break;
-          const geser = r ? arahanPosisi(v, r.detection.box) : '';
+          const geser = r ? arahanPosisi(v, r.detection.box, pernahPas) : '';
           if (!r || geser) {
+            // Deteksi yang hilang sesaat (saat mata menutup) diabaikan
+            if (++hilang < 6) { await new Promise(requestAnimationFrame); continue; }
             tertutup = false;
+            pernahPas = false;
             arahkan(r ? '#facc15' : '#ef4444', r ? geser : 'Wajah belum terlihat', r ? 25 : 0);
           } else {
+            hilang = 0;
+            pernahPas = true;
             const mata = (rasio(r.landmarks.getLeftEye()) + rasio(r.landmarks.getRightEye())) / 2;
             terbuka = Math.max(mata, terbuka * 0.995);
-            if (!tertutup && mata < terbuka * 0.78) tertutup = true;
-            else if (tertutup && mata > terbuka * 0.9) {
+            if (!tertutup && mata < terbuka * 0.84) tertutup = true;
+            else if (tertutup && mata > terbuka * 0.91) {
               tertutup = false;
               state.blinkCount++;
               updateBlinkUI();
-              navigator.vibrate && navigator.vibrate(80);
+              navigator.vibrate && navigator.vibrate(120);
+              bip(state.blinkCount > 1 ? 1320 : 880);
+              waktuUcap = 0; // hitungan langsung diucapkan
             }
             if (state.blinkCount < 2) {
-              arahkan('#3b82f6', state.blinkCount ? 'Bagus, kedipkan sekali lagi' : 'Kedipkan mata dua kali', 50 + state.blinkCount * 25);
+              arahkan('#3b82f6', state.blinkCount ? 'Satu. Kedip sekali lagi' : 'Kedipkan mata dua kali', 50 + state.blinkCount * 25);
             } else if (!tertutup) {
               arahkan('#22c55e', 'Tahan, sedang memverifikasi', 100);
               const d = await ciriWajah(v);
