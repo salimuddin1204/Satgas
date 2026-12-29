@@ -775,10 +775,16 @@
     function dataAbsen(bulan) {
       const hadir = new Set(state.logs.filter(l => l.status === 'HADIR' && String(l.date).startsWith(bulan))
         .map(l => `${l.nrp}|${Number(String(l.date).slice(8, 10))}|${shiftDari(l.time)}`));
-      const kelompok = TIM.map((t, i) => [i + 1, anggotaTim(t)]);
-      const tanpaTim = state.users.filter(u => u.role === 'user' && !TIM.includes(u.team));
-      if (tanpaTim.length) kelompok.push(['-', tanpaTim]);
-      return { hadir, kelompok: kelompok.map(([nomor, anggota]) => [nomor, [...anggota, ...Array(Math.max(0, ISI_TIM - anggota.length)).fill(null)]]) };
+      // Anggota tanpa tim mengisi baris kosong Tim 1, 2, 3 (hanya di lembar absen)
+      const sisa = state.users.filter(u => u.role === 'user' && !TIM.includes(u.team));
+      const kelompok = TIM.map((t, i) => {
+        const anggota = [...anggotaTim(t)];
+        while (anggota.length < ISI_TIM) anggota.push(sisa.shift() || null);
+        return [i + 1, anggota];
+      });
+      // Kelompok "-" hanya muncul bila anggota lebih banyak daripada tempat di ketiga tim
+      if (sisa.length) kelompok.push(['-', sisa]);
+      return { hadir, kelompok };
     }
 
     // Lembar "ABSEN HADIR": centang pada tanggal yang sudah absen (Pagi sebelum pukul 12.00)
