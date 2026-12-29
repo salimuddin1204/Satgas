@@ -64,9 +64,7 @@ function setupDatabase() {
   if (!sPosts) {
     sPosts = ss.insertSheet(SHEET_POSTS);
     sPosts.appendRow(['id', 'name', 'lat', 'lng', 'radius']);
-    sPosts.appendRow(['POS-01', 'Pos Gerbang Utama UNIGHA', 5.38945, 95.95542, 10]);
-    sPosts.appendRow(['POS-02', 'Pos Gedung Rektorat', 5.38985, 95.95580, 10]);
-    sPosts.appendRow(['POS-03', 'Pos Fakultas Teknik', 5.38910, 95.95610, 10]);
+    // Titik koordinat diatur Admin lewat aplikasi (menu Titik Pos)
   }
 
   // 3. Sheet Logs (Riwayat Absensi)
@@ -284,6 +282,22 @@ function saveFace(username, password, data) {
   }
 }
 
+/** Satu-satunya pos jaga; sheet Posts diisi ulang dengan titik ini (khusus Admin) */
+function savePos(username, password, data) {
+  try {
+    cekAkun(username, password, 'admin');
+    const lat = Number(data.lat), lng = Number(data.lng);
+    if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && lat && lng)) throw new Error('Koordinat tidak valid');
+    const sheet = getDb().getSheetByName(SHEET_POSTS);
+    sheet.clearContents();
+    sheet.appendRow(['id', 'name', 'lat', 'lng', 'radius']);
+    sheet.appendRow(['POS-01', 'Pos Sekurity Biro Rektorat', lat, lng, 10]);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, message: err.toString() };
+  }
+}
+
 /** Atur tim dan status jadwal (Admin atau Operator) */
 function updateSchedule(username, password, data) {
   try {
@@ -332,7 +346,7 @@ function doPost(e) {
   let hasil;
   try {
     const req = JSON.parse(e.postData.contents);
-    const api = { loginUser, getInitialData, saveAttendanceLog, addUserToSheet, deleteUserFromSheet, saveFace, updateSchedule, updateProfile, updatePhoto };
+    const api = { loginUser, getInitialData, saveAttendanceLog, addUserToSheet, deleteUserFromSheet, saveFace, savePos, updateSchedule, updateProfile, updatePhoto };
     if (!Object.prototype.hasOwnProperty.call(api, req.fn)) throw new Error('Perintah tidak dikenal');
     hasil = api[req.fn].apply(null, req.args);
   } catch (err) {
