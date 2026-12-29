@@ -210,10 +210,12 @@ function addUserToSheet(username, password, user) {
     const users = sheetToObjects(SHEET_USERS);
     if (users.some(u => String(u.username).toLowerCase() === String(user.username).toLowerCase()))
       throw new Error('Username sudah terdaftar');
+    if (user.face) cekWajahGanda(users, user.face);
     user.nrp = ktaBerikut(users, user.role);
     const baris = Object.assign({}, user);
     ['name', 'username', 'password'].forEach(k => baris[k] = "'" + String(baris[k] || '').trim());
     tambahBaris(SHEET_USERS, baris);
+    SpreadsheetApp.flush();
     return { ok: true, nrp: user.nrp, id: idAkun(String(user.username).trim()) };
   } catch (err) {
     return { ok: false, message: err.toString() };
@@ -271,14 +273,32 @@ function tulisKolom(id, nilai) {
   });
 }
 
+/** Menolak wajah yang sudah dipakai akun lain (jarak < 0,5 dianggap orang yang sama) */
+function cekWajahGanda(users, face, idSendiri) {
+  const baru = JSON.parse(face);
+  if (!Array.isArray(baru) || baru.length !== 128) throw new Error('Data wajah tidak valid');
+  const kembar = users.find(u => {
+    if (!u.face || String(u.id) === String(idSendiri)) return false;
+    const lama = JSON.parse(u.face);
+    return Math.sqrt(lama.reduce((n, x, i) => n + (x - baru[i]) * (x - baru[i]), 0)) < 0.5;
+  });
+  if (kembar) throw new Error('Wajah sudah terdaftar atas nama ' + kembar.name);
+}
+
 /** Daftar / ulang data wajah (khusus Admin) */
 function saveFace(username, password, data) {
+  const kunci = LockService.getScriptLock();
   try {
+    kunci.waitLock(20000);
     cekAkun(username, password, 'admin');
+    cekWajahGanda(sheetToObjects(SHEET_USERS), data.face, data.id);
     tulisKolom(data.id, { face: data.face });
+    SpreadsheetApp.flush();
     return { ok: true };
   } catch (err) {
     return { ok: false, message: err.toString() };
+  } finally {
+    kunci.releaseLock();
   }
 }
 
