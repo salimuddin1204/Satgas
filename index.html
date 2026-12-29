@@ -425,6 +425,7 @@
       const res = await server(fn, ...state.auth, data);
       if (res.ok && res.nrp) data.nrp = res.nrp; // No. KTA final dari server
       if (res.ok && res.id) data.id = res.id;   // ID harus sama dengan di server
+      if (!res.ok && /Wajah sudah terdaftar/.test(res.message)) speakText(res.message.replace('Error: ', '') + '. Perekaman ditolak.');
       if (!res.ok) showToast('Gagal menyimpan ke Spreadsheet: ' + res.message, 'error');
       return res.ok;
     }
@@ -1320,6 +1321,11 @@
     }
 
     // Daftar absen anggota hari ini (Admin)
+    function wajahKembar(u) {
+      if (!u.face) return null;
+      const a = JSON.parse(u.face);
+      return state.users.find(x => x !== u && x.face && faceapi.euclideanDistance(a, JSON.parse(x.face)) < 0.5);
+    }
     function renderRekamWajah() {
       const baris = state.users.filter(u => u.role === 'user').map(u => `
         <li class="bg-white rounded-2xl p-4 flex items-center justify-between gap-3">
@@ -1327,6 +1333,7 @@
             <p class="font-bold text-slate-800 truncate">${u.name}</p>
             <p class="text-xs text-slate-500">${u.nrp}</p>
             <p class="text-xs font-bold ${u.face ? 'text-green-700' : 'text-red-600'}">${u.face ? 'Wajah terdaftar' : 'Belum terdaftar'}</p>
+            ${wajahKembar(u) ? `<p class="text-xs font-bold text-red-600">Sama dengan ${String(wajahKembar(u).name).replace(/</g, '&lt;')}. Rekam ulang.</p>` : ''}
           </div>
           <button onclick="rekamUlang(${u.id})" class="grad shrink-0 text-white text-xs font-bold rounded-xl px-4 py-3">${u.face ? 'Rekam ulang' : 'Rekam wajah'}</button>
         </li>`).join('');
