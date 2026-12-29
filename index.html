@@ -1495,9 +1495,8 @@
     // Warna latar nama: satu warna untuk satu orang
     const WARNA_NAMA = ['#1d4ed8', '#15803d', '#b91c1c', '#a16207', '#7e22ce', '#0f766e', '#be185d', '#c2410c', '#334155', '#4d7c0f'];
     const amanTeks = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-    // Warna cerah per tim: A biru, B kuning, C hijau; Minggu merah
-    const WARNA_TIM = { A: '#7dd3fc', B: '#fde047', C: '#86efac' };
-    const warnaHari = i => i < 6 ? WARNA_TIM[TIM[i % 3]] : '#fca5a5';
+    // Biru army tua untuk pita judul tim dan hari
+    const BIRU_ARMY = '#14244a';
     // Tim anggota: bila memakai "Pilih hari sendiri", tim dikenali dari harinya
     function timUser(u) {
       const h = hariTugas(u);
@@ -1595,13 +1594,13 @@
           <h3 class="font-bold text-slate-800">${awal.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}</h3>
           <div class="flex gap-2">${tombol(-1, 'Sebelumnya')}${tombol(0, 'Bulan ini')}${tombol(1, 'Berikutnya')}</div>
         </div>
-        <div class="grid gap-2 sm:grid-cols-3 mb-3">${TIM.map(t => `<div class="rounded-xl border border-slate-200 overflow-hidden"><p class="text-xs font-bold text-slate-900 px-3 py-2" style="background:${WARNA_TIM[t]}">Tim ${t}</p><div class="p-2 space-y-1">${anggotaTim(t).map(u => chipNama(u)).join('') || '<p class="text-xs text-slate-500">Belum ada anggota</p>'}</div></div>`).join('')}</div>
+        <div class="grid grid-cols-3 mb-3 rounded-xl border border-slate-200 overflow-hidden divide-x divide-slate-200">${TIM.map(t => `<div class="min-w-0"><p class="text-xs font-bold text-white px-3 py-2" style="background:${BIRU_ARMY}">Tim ${t}</p><div class="p-1 md:p-2 space-y-1 [&>span]:!whitespace-normal [&>span]:break-words">${anggotaTim(t).map(u => chipNama(u)).join('') || '<p class="text-xs text-slate-500">Belum ada anggota</p>'}</div></div>`).join('')}</div>
         <p class="text-xs font-bold text-slate-800 mb-1">Pola mingguan</p>
-        <div class="grid grid-cols-4 md:grid-cols-7 gap-1 mb-3">${HARI.map((h, i) => `<div class="rounded-lg border border-slate-200 overflow-hidden min-w-0 text-center">
-          <p class="text-[11px] font-bold text-slate-900 px-1 py-1" style="background:${warnaHari(i)}">${h}<br>${i < 6 ? 'Tim ' + TIM[i % 3] : 'Libur'}</p>
+        <div class="grid grid-cols-7 mb-3 rounded-lg border border-slate-200 overflow-hidden divide-x divide-slate-200">${HARI.map((h, i) => `<div class="min-w-0 text-center">
+          <p class="text-[10px] md:text-[11px] font-bold text-white py-1" style="background:${BIRU_ARMY}">${h}<br>${i < 6 ? 'Tim ' + TIM[i % 3] : 'Libur'}</p>
           <div class="p-1 space-y-0.5">${state.users.filter(u => u.role === 'user' && terjadwal(u, new Date(2026, 0, 5 + i))).map(u => chipNama(u, true, true)).join('') || '<p class="text-[10px] text-slate-500">-</p>'}</div></div>`).join('')}</div>
         ${saya ? '<p class="text-xs mb-2">Tanggal terang adalah jadwal Anda.</p>' : ''}
-        <div class="grid grid-cols-7 gap-1 text-center text-xs font-bold text-slate-900 mb-1">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((x, i) => `<span class="rounded-md py-1.5" style="background:${warnaHari(i)}">${x}</span>`).join('')}</div>
+        <div class="grid grid-cols-7 text-center text-xs font-bold text-white mb-1 rounded-md overflow-hidden" style="background:${BIRU_ARMY}">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(x => `<span class="py-2">${x}</span>`).join('')}</div>
         <div class="grid grid-cols-7 gap-1">${sel}</div>
       </div>`;
     }
