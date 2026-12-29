@@ -177,7 +177,7 @@
         <div role="img" aria-label="Logo Satgas UNIGHA" class="logo-satgas w-44 h-48 mx-auto bg-white rounded-3xl shadow-lg mb-4 relative z-10" style="background-size:92%"></div>
         <h1 class="text-xl font-extrabold text-white tracking-tight">SATGAS</h1>
         <p class="text-white text-sm font-semibold mt-1">Sistem Absensi Terpadu Petugas</p>
-        <p class="text-emerald-200 text-sm font-medium mt-1">Universitas Jabal Ghafur</p>
+        <p class="text-emerald-200 text-sm font-medium mt-1">Universitas Jabal Ghafur (UNIGHA)</p>
       </div>
 
       <div class="p-8">
@@ -205,7 +205,7 @@
           </button>
         </form>
         <button type="button" onclick="lupaPassword()" class="block mx-auto mt-4 text-sm font-semibold text-emerald-700 hover:underline">Lupa password?</button>
-        <p class="mt-6 pt-4 border-t border-slate-100 text-center text-xs text-slate-500">Sistem Absensi Online Internal Kampus. <br>admin@oomcie.2026</p>
+        <p class="mt-6 pt-4 border-t border-slate-100 text-center text-xs text-slate-500">Sistem Absensi Online Internal Kampus. by. direct admin@oomcie.2026</p>
       </div>
     </div>
   </div>
@@ -426,7 +426,9 @@
       if (res.ok && res.nrp) data.nrp = res.nrp; // No. KTA final dari server
       if (res.ok && res.id) data.id = res.id;   // ID harus sama dengan di server
       if (!res.ok && /Wajah sudah terdaftar/.test(res.message)) speakText(res.message.replace('Error: ', '') + '. Perekaman ditolak.');
-      if (!res.ok) showToast('Gagal menyimpan ke Spreadsheet: ' + res.message, 'error');
+      if (!res.ok) showToast(/Perintah tidak dikenal/.test(res.message)
+        ? 'Code.gs di server masih versi lama. Tempel code.gs terbaru, lalu Deploy > Manage deployments > New version.'
+        : 'Gagal menyimpan ke Spreadsheet: ' + res.message, 'error');
       return res.ok;
     }
     function catatLog(log) {
@@ -485,6 +487,7 @@
 
       renderSidebarMenu();
       navigateTo(halamanAwal(found.role));
+      pasangPenjaga();
       if (found.role === 'user') ambilGPS();
       speakText(`Selamat datang ${found.name} di Sistem Absensi Terpadu Petugas Universitas Jabal Ghafur.`);
     }
@@ -835,9 +838,13 @@
       }
       const post = state.posts[0];
       const map = L.map('map-container').setView([post.lat, post.lng], 19);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; OpenStreetMap'
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Citra satelit &copy; Esri, Maxar',
+        maxNativeZoom: 18,
+        maxZoom: 20
       }).addTo(map);
+      // Halaman Titik Pos: ketuk peta untuk memilih koordinat
+      if (state.activePage === 'pos') map.on('click', e => pilihTitik(e.latlng.lat, e.latlng.lng));
 
       state.posts.forEach(p => {
         L.marker([p.lat, p.lng]).addTo(map).bindPopup(`<b>${p.name}</b><br>Radius Maks: ${p.radius}m`);
@@ -1006,7 +1013,7 @@
           <p class="text-xs font-bold ${state.posts[0].diatur ? 'text-green-700' : 'text-red-600'}">${state.posts[0].diatur ? 'Titik sudah diatur, radius 10 meter' : 'Titik belum diatur. Absensi belum bisa dipakai.'}</p>
           <label class="block text-xs font-bold text-slate-600">Koordinat (lintang, bujur)
             <input id="pos-koordinat" inputmode="text" value="${state.posts[0].diatur ? state.posts[0].lat + ', ' + state.posts[0].lng : ''}" placeholder="Tempel dari Google Maps, contoh: 5.123456, 95.123456" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal"></label>
-          <p id="pos-akurasi" class="text-xs text-slate-500">Berdiri di pos, lalu ambil lokasi HP ini.</p>
+          <p id="pos-akurasi" class="text-xs text-slate-500">Berdiri di pos lalu ambil lokasi HP ini, atau ketuk atap pos pada peta satelit.</p>
           <div class="flex flex-wrap gap-2">
             <button onclick="lokasiUntukPos()" class="rounded-xl px-4 py-2 text-xs font-bold bg-slate-100 text-slate-700">Pakai lokasi saya</button>
             <button onclick="simpanPos()" class="grad rounded-xl px-4 py-2 text-xs font-bold text-white">Simpan titik pos</button>
@@ -1014,11 +1021,18 @@
         </div>
       `;
     }
+    function pilihTitik(lat, lng) {
+      document.getElementById('pos-koordinat').value = lat.toFixed(7) + ', ' + lng.toFixed(7);
+      if (!state.mapInstance) return;
+      if (state.penanda) state.penanda.remove();
+      state.penanda = L.circle([lat, lng], { radius: 10, color: '#facc15', fillOpacity: 0.35 }).addTo(state.mapInstance);
+      state.mapInstance.setView([lat, lng], 19);
+    }
     function lokasiUntukPos() {
       muat('Membaca lokasi GPS…');
       navigator.geolocation.getCurrentPosition(p => {
         muat();
-        document.getElementById('pos-koordinat').value = p.coords.latitude.toFixed(7) + ', ' + p.coords.longitude.toFixed(7);
+        pilihTitik(p.coords.latitude, p.coords.longitude);
         document.getElementById('pos-akurasi').textContent = `Akurasi GPS ±${Math.round(p.coords.accuracy)} m. Periksa lalu simpan.`;
       }, () => { muat(); showToast('Lokasi tidak terbaca. Aktifkan GPS.', 'error'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
     }
@@ -1744,6 +1758,28 @@
       mode.addEventListener('change', () => mode.matches && location.reload());
     })();
     if ('serviceWorker' in navigator && !window.google) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+    // Tombol kembali HP: tutup layar terbuka > halaman awal > tekan 2x untuk keluar
+    let jedaKeluar;
+    function pasangPenjaga() {
+      if (state.currentUser && !(history.state && history.state.jaga)) history.pushState({ jaga: true }, '');
+    }
+    addEventListener('click', () => { clearTimeout(jedaKeluar); pasangPenjaga(); });
+    addEventListener('popstate', () => {
+      if (!state.currentUser) return;
+      const terbuka = id => !document.getElementById(id).classList.contains('hidden');
+      const awal = halamanAwal(state.currentUser.role);
+      if (terbuka('camera-fullscreen-modal')) closeFullscreenCamera();
+      else if (terbuka('modal-backdrop')) closeModal();
+      else if (terbuka('sidebar-overlay')) toggleSidebar();
+      else if (state.activePage !== awal) navigateTo(awal);
+      else {
+        showToast('Tekan kembali sekali lagi untuk keluar.', 'info');
+        jedaKeluar = setTimeout(pasangPenjaga, 2500);
+        return;
+      }
+      pasangPenjaga();
+    });
 
     // Sudah pernah masuk: langsung ke dashboard sampai menekan Keluar
     try {
