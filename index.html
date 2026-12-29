@@ -473,6 +473,7 @@
     async function kirim(fn, data) {
       const res = await server(fn, ...state.auth, data);
       if (res.ok && res.nrp) data.nrp = res.nrp; // No. KTA final dari server
+      if (res.ok && res.fotoRekam) data.fotoRekam = res.fotoRekam;
       if (res.ok && res.id) data.id = res.id;   // ID harus sama dengan di server
       if (!res.ok && /Wajah sudah terdaftar/.test(res.message)) speakText(res.message.replace('Error: ', '') + '. Perekaman ditolak.');
       if (!res.ok) showToast(/Perintah tidak dikenal/.test(res.message)
@@ -1704,16 +1705,16 @@
       return `<ul class="grid gap-3 sm:grid-cols-2">${baris || '<li class="text-sm text-slate-500">Belum ada anggota. Tambahkan lewat Daftar Absen Petugas.</li>'}</ul>`;
     }
 
+    // Hari piket: pilihan sendiri, atau hari giliran timnya
+    function hariPiket(u) {
+      if (hariTugas(u).length || !TIM.includes(u.team)) return teksJadwal(u);
+      return HARI.filter((h, i) => i < 6 && TIM[i % 3] === u.team).join(', ') + ' (Tim ' + u.team + ')';
+    }
+
     function renderDaftarAbsen() {
-      const tgl = new Date().toLocaleDateString('sv-SE');
-      const baris = state.users.filter(u => u.role === 'user' && sudahAbsen(u, tgl)).map(u => {
-        const sel = SHIFT.map(x => {
-          const k = statusShift(u, tgl, x);
-          const warna = { HADIR: 'bg-blue-100 text-blue-900', 'TIDAK HADIR': 'bg-red-100 text-red-700', 'BELUM ABSEN': 'bg-amber-100 text-amber-800' }[k.status] || 'bg-slate-100 text-slate-600';
-          return `<td class="p-3"><span class="px-2 py-1 rounded-full text-[11px] font-bold ${warna}">${k.status}</span>${k.status === 'HADIR' ? `<p class="text-[11px] mt-1">${k.masuk} – ${k.pulang}</p>` : ''}</td>`;
-        }).join('');
-        return `<tr class="border-t"><td class="p-3 font-mono text-xs">${u.nrp}</td><td class="p-3 font-semibold">${u.name}</td>${sel}<td class="p-3"><button onclick="rekamUlang(${u.id})" class="grad px-3 py-1 rounded-lg text-xs font-bold">${u.face ? 'Rekam ulang' : 'Rekam wajah'}</button></td></tr>`;
-      }).join('');
+      const baris = state.users.filter(u => u.role === 'user').map(u => `<tr class="border-t"><td class="p-3 font-mono text-xs">${amanTeks(u.nrp)}</td><td class="p-3 font-semibold">${amanTeks(u.name)}</td><td class="p-3">${amanTeks(hariPiket(u))}</td><td class="p-3">${fotoSah(u.fotoRekam)
+        ? `<img src="${u.fotoRekam}" alt="Foto ${amanTeks(u.name)}" class="w-12 h-16 rounded-lg object-cover">`
+        : `<span class="text-xs text-slate-500">${u.face ? 'Belum ada foto, rekam ulang' : 'Belum rekam wajah'}</span>`}</td></tr>`).join('');
       const isian = (name, label) => `<label class="text-xs font-bold text-slate-600">${label}<input name="${name}" required class="mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal"></label>`;
       return `<form onsubmit="daftarPetugas(event)" class="bg-white rounded-2xl p-4 mb-6 grid gap-3 sm:grid-cols-3">
         <h3 class="sm:col-span-3 font-bold text-slate-800">Daftarkan Petugas Baru</h3>
@@ -1724,9 +1725,9 @@
         </div>
       </form>
       <div class="bg-white rounded-2xl overflow-x-auto">
-        <p class="p-4 font-bold text-slate-800">Kehadiran ${lencanaHari(tgl)} ${new Date().toLocaleDateString('id-ID', { dateStyle: 'long' })}</p>
-        <table class="w-full text-left text-sm"><thead class="bg-slate-50"><tr><th class="p-3">No. KTA</th><th class="p-3">Nama</th><th class="p-3">Pagi</th><th class="p-3">Sore</th><th class="p-3">Data wajah</th></tr></thead><tbody>${baris}</tbody></table>
-        ${baris ? '' : '<p class="p-4 text-sm text-slate-500">Belum ada petugas yang absen hari ini.</p>'}
+        <p class="p-4 font-bold text-slate-800">Keterangan Anggota</p>
+        <table class="w-full text-left text-sm"><thead class="bg-slate-50"><tr><th class="p-3">No. KTA</th><th class="p-3">Nama</th><th class="p-3">Hari Piket</th><th class="p-3">Foto</th></tr></thead><tbody>${baris}</tbody></table>
+        ${baris ? '' : '<p class="p-4 text-sm text-slate-500">Belum ada anggota.</p>'}
       </div>`;
     }
 
@@ -1846,6 +1847,17 @@
       }
       return null;
     }
+    // Potret 3:4 dari gambar kamera, cukup kecil untuk satu sel Sheets
+    let fotoRekaman = '';
+    function potretKamera() {
+      const v = document.getElementById('camera-video'), c = document.createElement('canvas');
+      const lebar = Math.min(v.videoWidth, v.videoHeight * 3 / 4), tinggi = lebar * 4 / 3;
+      if (!lebar) return '';
+      c.width = 240;
+      c.height = 320;
+      c.getContext('2d').drawImage(v, (v.videoWidth - lebar) / 2, (v.videoHeight - tinggi) / 2, lebar, tinggi, 0, 0, 240, 320);
+      return c.toDataURL('image/jpeg', 0.75);
+    }
     async function rekamWajah(nama) {
       const modal = document.getElementById('camera-fullscreen-modal');
       modal.classList.remove('hidden');
@@ -1856,6 +1868,7 @@
       speakText('Arahkan kamera ke wajah anggota, lalu minta anggota mengikuti arahan tengok kiri dan kanan.');
       if (!await nyalakanKamera()) return '';
       const d = await pindaiWajah();
+      fotoRekaman = d ? potretKamera() : '';
       closeFullscreenCamera();
       return d ? JSON.stringify(Array.from(d)) : '';
     }
@@ -1881,9 +1894,11 @@
     async function rekamUlang(id) {
       const u = state.users.find(x => x.id === id);
       const face = await rekamWajah(u.name);
-      if (!face || !await kirim('saveFace', { id, face })) return;
+      const data = { id, face, foto: fotoRekaman };
+      if (!face || !await kirim('saveFace', data)) return;
       u.face = face;
-      showToast('Wajah ' + u.name + ' tersimpan.');
+      if (data.fotoRekam) u.fotoRekam = data.fotoRekam;
+      showToast(data.fotoRekam ? 'Wajah ' + u.name + ' tersimpan.' : 'Wajah tersimpan, tetapi foto belum. Deploy Code.gs versi baru.', data.fotoRekam ? 'success' : 'warning');
       navigateTo(state.activePage);
     }
 
