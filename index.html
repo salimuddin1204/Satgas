@@ -528,6 +528,7 @@
       }
       return { masuk: masuk ? masuk.time : '-', pulang: pulang ? pulang.time : '-', status };
     }
+    const sudahAbsen = (u, waktu = '') => state.logs.some(l => l.nrp === u.nrp && l.status === 'HADIR' && String(l.date).startsWith(waktu));
     const ketentuanShift = () => SHIFT.map(s => `<li><strong>${s.nama}</strong> (${s.kerja}): masuk ${jamTeks(s.buka)}–${jamTeks(s.batasMasuk)}, pulang ${jamTeks(s.pulang)}–${jamTeks(s.tutup)}.</li>`).join('');
 
     // Login Handler
@@ -1047,6 +1048,11 @@
         name: u.name, nrp: u.nrp, post: post.name, distance: state.simulatedDistance.toFixed(1) + ' m', status, note
       });
 
+      if (belumDiatur(u)) {
+        speakText('Jadwal Anda belum diatur. Hubungi Admin.');
+        return showToast('Jadwal Anda belum diatur. Hubungi Admin.', 'warning');
+      }
+
       // 1. CEK JADWAL SHIFT (PRIORITAS: JIKA BUKAN JADWALNYA MAKA DITOLAK)
       if (!bolehAbsen(u)) {
         speakText(`Mohon maaf saudara ${u.name}, absensi ditolak karena sekarang bukan jadwal Anda.`);
@@ -1271,7 +1277,7 @@
                     <td class="px-5 py-3.5">
                       <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${
                         bolehAbsen(u) ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
-                      }">${!u.isOnSchedule ? 'DILIBURKAN' : bolehAbsen(u) ? 'BERTUGAS' : 'BUKAN GILIRAN'}</span>
+                      }">${!u.isOnSchedule ? 'DILIBURKAN' : belumDiatur(u) ? 'BELUM DIATUR' : bolehAbsen(u) ? 'BERTUGAS' : 'BUKAN GILIRAN'}</span>
                       ${state.currentUser.role !== 'user' ? `<button onclick="aturHari(${u.id})" class="border ml-2 px-3 py-1 rounded-lg text-xs font-bold">Atur jadwal</button><button onclick="aturJadwal(${u.id})" class="grad ml-2 px-3 py-1 rounded-lg text-xs font-bold">${u.isOnSchedule ? 'Liburkan' : 'Aktifkan'}</button>` : ''}
                     </td>
                   </tr>
@@ -1505,11 +1511,12 @@
       const pilihan = hariTugas(u);
       if (pilihan.length) return pilihan.includes(d.getDay());
       const t = timTanggal(d);
-      return !!(t && (!u.team || u.team === t));
+      return !!(t && u.team === t);
     }
     const bolehAbsen = u => !!(u.isOnSchedule && terjadwal(u, new Date()));
     const teksJadwal = u => hariTugas(u).length ? HARI.filter((h, i) => hariTugas(u).includes((i + 1) % 7)).join(', ')
-      : u.team ? 'Tim ' + u.team : 'Belum diatur (Senin–Sabtu)';
+      : u.team ? 'Tim ' + u.team : 'Belum diatur';
+    const belumDiatur = u => !u.team && !hariTugas(u).length;
 
     function aturHari(id) {
       const u = state.users.find(x => String(x.id) === String(id));
@@ -1699,7 +1706,7 @@
 
     function renderDaftarAbsen() {
       const tgl = new Date().toLocaleDateString('sv-SE');
-      const baris = state.users.filter(u => u.role === 'user').map(u => {
+      const baris = state.users.filter(u => u.role === 'user' && sudahAbsen(u, tgl)).map(u => {
         const sel = SHIFT.map(x => {
           const k = statusShift(u, tgl, x);
           const warna = { HADIR: 'bg-blue-100 text-blue-900', 'TIDAK HADIR': 'bg-red-100 text-red-700', 'BELUM ABSEN': 'bg-amber-100 text-amber-800' }[k.status] || 'bg-slate-100 text-slate-600';
@@ -1719,6 +1726,7 @@
       <div class="bg-white rounded-2xl overflow-x-auto">
         <p class="p-4 font-bold text-slate-800">Kehadiran ${lencanaHari(tgl)} ${new Date().toLocaleDateString('id-ID', { dateStyle: 'long' })}</p>
         <table class="w-full text-left text-sm"><thead class="bg-slate-50"><tr><th class="p-3">No. KTA</th><th class="p-3">Nama</th><th class="p-3">Pagi</th><th class="p-3">Sore</th><th class="p-3">Data wajah</th></tr></thead><tbody>${baris}</tbody></table>
+        ${baris ? '' : '<p class="p-4 text-sm text-slate-500">Belum ada petugas yang absen hari ini.</p>'}
       </div>`;
     }
 
@@ -1866,7 +1874,7 @@
       sedangDaftar = false;
       if (!tersimpan) return;
       state.users.push(baru);
-      showToast('Data ' + amanTeks(baru.name) + ' tersimpan.');
+      showToast('Data ' + amanTeks(baru.name) + ' tersimpan. Atur jadwalnya di Jadwal Petugas.');
       navigateTo('daftar');
       if (rekam) await rekamUlang(baru.id);
     }
@@ -1891,9 +1899,9 @@
     function dataKehadiran() {
       const harian = saring.periode === 'hari';
       const waktu = harian ? tglPilih || hariIni() : blnPilih || hariIni().slice(0, 7);
-      const anggota = state.users.filter(u => u.role === 'user' && (!saring.siapa || u.nrp === saring.siapa));
+      const anggota = state.users.filter(u => u.role === 'user' && (!saring.siapa || u.nrp === saring.siapa) && sudahAbsen(u, waktu));
       const logs = u => state.logs.filter(l => l.nrp === u.nrp && String(l.date).startsWith(waktu));
-      const perShift = (u, t) => SHIFT.map(x => { const k = statusShift(u, t, x); return [x.nama, k.masuk, k.pulang, k.status]; });
+      const perShift = (u, t) => SHIFT.filter(x => cariLog(u, t, x.nama, 'HADIR')).map(x => { const k = statusShift(u, t, x); return [x.nama, k.masuk, k.pulang, k.status]; });
       const hari = list => {
         const hadir = new Set(list.filter(l => l.status === 'HADIR').map(l => l.date));
         const tolak = new Set(list.filter(l => l.status === 'DITOLAK' && !hadir.has(l.date)).map(l => l.date));
@@ -1923,7 +1931,7 @@
       const opsi = (nilai, teks, pilih) => `<option value="${aman(nilai)}" ${nilai === pilih ? 'selected' : ''}>${aman(teks)}</option>`;
       const kotak = (angka, teks, warna) => `<div class="bg-white rounded-2xl p-3 text-center"><p class="text-2xl font-extrabold" style="color:${warna}">${angka}</p><p class="text-xs text-slate-500">${teks}</p></div>`;
       return `<div class="bg-white rounded-2xl p-3 mb-3 grid gap-3 sm:grid-cols-4 items-end text-xs font-bold text-slate-600">
-          <label>Anggota<select onchange="saring.siapa=this.value;navigateTo('kehadiran')" class="${gaya}">${opsi('', 'Semua anggota', saring.siapa)}${state.users.filter(u => u.role === 'user').map(u => opsi(u.nrp, u.name, saring.siapa)).join('')}</select></label>
+          <label>Anggota<select onchange="saring.siapa=this.value;navigateTo('kehadiran')" class="${gaya}">${opsi('', 'Semua anggota', saring.siapa)}${state.users.filter(u => u.role === 'user' && sudahAbsen(u)).map(u => opsi(u.nrp, u.name, saring.siapa)).join('')}</select></label>
           <label>Periode<select onchange="saring.periode=this.value;navigateTo('kehadiran')" class="${gaya}">${opsi('hari', 'Per hari', saring.periode)}${opsi('bulan', 'Per bulan', saring.periode)}</select></label>
           <label>${harian ? 'Tanggal' : 'Bulan'}<input type="${harian ? 'date' : 'month'}" value="${waktu}" onchange="${harian ? 'tglPilih' : 'blnPilih'}=this.value;navigateTo('kehadiran')" class="${gaya}"></label>
           <div class="flex gap-2"><button onclick="unduhKehadiran()" class="flex-1 rounded-xl px-3 py-2.5 bg-slate-100 text-slate-700">Unduh Excel</button>${state.currentUser.role !== 'user' ? `<button onclick="bukaCetak('${waktu.slice(0, 7)}')" class="grad flex-1 rounded-xl px-3 py-2.5 text-white">Print Preview</button>` : ''}</div>
@@ -1939,7 +1947,7 @@
     // Satu hari dihitung sekali; hadir mengalahkan ditolak
     function dataRekap() {
       const bln = blnPilih || hariIni().slice(0, 7);
-      return state.users.filter(u => u.role === 'user').map(u => {
+      return state.users.filter(u => u.role === 'user' && sudahAbsen(u, bln)).map(u => {
         const log = state.logs.filter(l => l.nrp === u.nrp && String(l.date).startsWith(bln));
         const hadir = new Set(log.filter(l => l.status === 'HADIR').map(l => l.date));
         const tolak = new Set(log.filter(l => l.status === 'DITOLAK' && !hadir.has(l.date)).map(l => l.date));
