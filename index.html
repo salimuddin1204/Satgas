@@ -109,6 +109,15 @@
     #face-oval-guide{position:absolute;left:50%;top:42%;width:74%;aspect-ratio:1;transform:translate(-50%,-50%);border:5px solid #9ca3af;border-radius:50%;transition:border-color .2s;pointer-events:none}
     .titik-kedip{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-style:normal;border-radius:99px;background:#6b7280;border:2px solid #fff;transition:background .2s}
     #cam-badge{position:absolute;left:50%;top:3%;transform:translateX(-50%);width:max-content;max-width:90%;background:rgba(0,0,0,.72);color:#fff;border-radius:12px;padding:8px 14px;text-align:center}
+    #muat{position:fixed;inset:0;z-index:150;display:none;align-items:center;justify-content:center;background:rgba(6,20,54,.55)}
+    #muat>div{background:#fff;border-radius:20px;padding:22px 28px;display:flex;flex-direction:column;align-items:center;gap:12px;font:700 13px Inter,sans-serif;color:#0a1a44;max-width:80vw;text-align:center}
+    #muat i{width:48px;height:48px;border-radius:50%;border:5px solid #dbeafe;border-top-color:#2563eb;animation:putar .8s linear infinite}
+    @keyframes putar{to{transform:rotate(360deg)}}
+    .statistik{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+    .statistik>*{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px}
+    .statistik span{width:52px;height:52px;border-radius:18px;display:flex;align-items:center;justify-content:center;color:#fff;background:var(--w);box-shadow:0 6px 14px -4px var(--w)}
+    .statistik b{font-size:22px;font-weight:800;color:var(--w);line-height:1.2}
+    .statistik small{font-size:10px;font-weight:600;color:#475569;line-height:1.25}
     #cam-isyarat{position:absolute;left:50%;top:70%;transform:translateX(-50%);display:none;flex-direction:column;align-items:center;gap:6px;background:rgba(0,0,0,.72);color:#fff;border-radius:16px;padding:10px 18px;white-space:nowrap}
     #cam-isyarat .mata{display:flex;gap:16px}
     #cam-isyarat .mata i{width:40px;height:26px;border-radius:50%;background:radial-gradient(circle,#0f172a 0 7px,#fff 8px);animation:kedip 1.4s infinite}
@@ -148,6 +157,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
 </head>
 <body class="antialiased selection:bg-emerald-500 selection:text-white">
+  <div id="muat" role="status"><div><i></i><p id="muat-teks">Memproses…</p></div></div>
   <div id="gerbang-instal" role="dialog" aria-modal="true" aria-labelledby="instal-judul">
     <img src="/icon-192.png" alt="" width="96" height="96" class="rounded-3xl">
     <h2 id="instal-judul" class="text-2xl font-extrabold">Pasang aplikasi SATGAS</h2>
@@ -387,7 +397,19 @@
     // Untuk Vercel/GitHub: tempel URL Web App (berakhiran /exec) di antara tanda kutip
     const URL_APPS_SCRIPT = 'https://script.google.com/macros/s/AKfycby8Jv8foAU6myHxg5XjlSfcIhND-6P78TUH4djMj61cJzGy25spaYjqGyJcrtQ3wgZZ2A/exec';
     const API_URL = URL_APPS_SCRIPT || '/api';
-    const server = (fn, ...args) => new Promise(selesai => {
+    let antrean = 0;
+    function muat(teks) {
+      antrean = Math.max(0, antrean + (teks ? 1 : -1));
+      if (teks) document.getElementById('muat-teks').textContent = teks;
+      document.getElementById('muat').style.display = antrean ? 'flex' : 'none';
+    }
+    const TEKS_MUAT = { loginUser: 'Memeriksa akun…', getInitialData: 'Mengambil data…', saveAttendanceLog: 'Menyimpan absensi…', saveFace: 'Menyimpan data wajah…', addUserToSheet: 'Menyimpan akun…', deleteUserFromSheet: 'Menghapus akun…' };
+    const server = async (fn, ...args) => {
+      muat(TEKS_MUAT[fn] || 'Menyimpan…');
+      try { return await panggil(fn, ...args); }
+      finally { muat(); }
+    };
+    const panggil = (fn, ...args) => new Promise(selesai => {
       const gagal = pesan => selesai({ ok: false, message: pesan });
       // Dibuka dari Apps Script: panggil Code.gs langsung
       if (window.google && google.script) {
@@ -395,12 +417,16 @@
           .withFailureHandler(e => gagal(e.message))[fn](...args);
       }
       fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn, args }) })
-        .then(r => r.json()).then(selesai)
-        .catch(() => gagal('Server tidak terhubung. Periksa URL_APPS_SCRIPT dan akses deployment (Anyone).'));
+        .then(r => r.text()).then(t => {
+          try { selesai(JSON.parse(t)); }
+          catch (e) { gagal('Apps Script tidak membalas data. Deploy ulang (New version) dengan akses "Anyone".'); }
+        })
+        .catch(() => gagal('Server tidak terhubung. Periksa internet dan URL_APPS_SCRIPT.'));
     });
     async function kirim(fn, data) {
       const res = await server(fn, ...state.auth, data);
       if (res.ok && res.nrp) data.nrp = res.nrp; // No. KTA final dari server
+      if (res.ok && res.id) data.id = res.id;   // ID harus sama dengan di server
       if (!res.ok) showToast('Gagal menyimpan ke Spreadsheet: ' + res.message, 'error');
       return res.ok;
     }
@@ -415,14 +441,31 @@
       const u = document.getElementById('login-username').value.trim().toLowerCase();
       const p = document.getElementById('login-password').value.trim();
 
-      const res = await server('loginUser', u, p);
-      const data = res.ok && await server('getInitialData', u, p);
-      if (!data || !data.ok) return showToast((data || res).message, 'error');
-      Object.assign(state, { auth: [u, p], users: data.users, posts: data.posts, logs: data.logs });
-      const found = data.users.find(x => x.id === res.user.id);
-      if (!found) return showToast('Username atau Password salah!', 'error');
+      await masuk(u, p);
+    });
 
-      state.currentUser = found;
+    const KUNCI_SESI = 'satgas-sesi';
+    function simpanSesi(username, token) {
+      try { token && localStorage.setItem(KUNCI_SESI, JSON.stringify([username, token])); } catch (e) {}
+    }
+    function hapusSesi() {
+      try { localStorage.removeItem(KUNCI_SESI); } catch (e) {}
+    }
+
+    async function masuk(u, p) {
+      const data = await server('getInitialData', u, p);
+      if (!data.ok) {
+        // Sesi dihapus hanya bila server menolak, bukan karena internet putus
+        if (/Akses ditolak/.test(data.message)) {
+          hapusSesi();
+          return showToast('Username atau Password salah!', 'error');
+        }
+        return showToast(data.message, 'error');
+      }
+      const found = data.users.find(x => data.meId ? x.id === data.meId : String(x.username).toLowerCase() === u);
+      if (!found) return showToast('Akun tidak ditemukan.', 'error');
+      Object.assign(state, { auth: [u, data.token || p], users: data.users, posts: data.posts, logs: data.logs, currentUser: found });
+      simpanSesi(u, data.token);
       document.getElementById('login-view').classList.add('hidden');
       document.getElementById('app-view').classList.remove('hidden');
 
@@ -437,10 +480,12 @@
       navigateTo(halamanAwal(found.role));
       if (found.role === 'user') ambilGPS();
       speakText(`Selamat datang ${found.name} di Sistem Absensi Terpadu Petugas Universitas Jabal Ghafur.`);
-    });
+    }
 
     function logout() {
-      state.currentUser = null;
+      hapusSesi();
+      Object.assign(state, { currentUser: null, auth: null, pos: null });
+      document.getElementById('login-form').reset();
       document.getElementById('app-view').classList.add('hidden');
       document.getElementById('login-view').classList.remove('hidden');
       showToast('Anda telah keluar dari sistem.', 'info');
@@ -573,10 +618,7 @@
         <p class="text-center text-xl font-extrabold my-2 ${bolehAbsen(u) ? 'text-slate-800' : 'text-red-600'}">${bolehAbsen(u) ? 'Anda Bertugas' : 'Tidak Bertugas'}${u.team ? ' · Tim ' + aman(u.team) : ''}</p>
         <button onclick="openFullscreenCamera()" class="grad w-full rounded-xl py-3 text-sm font-bold">Absen Sekarang</button>` : `
         <p class="text-[11px] text-slate-500 mb-2">${tgl}</p>
-        <div class="grid grid-cols-2 text-center">
-          <div><p class="text-2xl font-extrabold text-emerald-600">${hariLog.filter(l => l.status === 'HADIR').length}</p><p class="text-xs text-slate-500">Hadir</p></div>
-          <div><p class="text-2xl font-extrabold text-red-600">${hariLog.filter(l => l.status === 'DITOLAK').length}</p><p class="text-xs text-slate-500">Ditolak</p></div>
-        </div>`;
+        ${statistik()}`;
       return `<section id="beranda">
         <div class="kepala-hp">
           <div class="min-w-0"><p class="text-xs text-blue-200">Assalamu’alaikum</p>
@@ -597,6 +639,18 @@
       </section>`;
     }
 
+    function statistik() {
+      const admin = state.currentUser.role === 'admin';
+      const jumlah = status => state.logs.filter(l => l.status === status).length;
+      return `<div class="statistik">${[
+        ['users', 'Total Personel', state.users.length, '#2563eb', 'akun'],
+        ['check-circle-2', 'Absensi Berhasil', jumlah('HADIR'), '#16a34a', 'laporan'],
+        ['shield-x', 'Absensi Ditolak', jumlah('DITOLAK'), '#dc2626', 'laporan'],
+        ['map-pin', 'Titik Pos Jaga', state.posts.length, '#d97706', 'pos']
+      ].map(([ikon, label, nilai, warna, tuju]) => `<button style="--w:${warna}" ${admin ? `onclick="navigateTo('${tuju}')"` : 'disabled'}>
+        <span><i data-lucide="${ikon}" class="w-7 h-7"></i></span><b>${nilai}</b><small>${label}</small></button>`).join('')}</div>`;
+    }
+
     // ==========================================
     // HALAMAN 1: DASHBOARD
     // ==========================================
@@ -604,40 +658,7 @@
       const totalHadir = state.logs.filter(l => l.status === 'HADIR').length;
       const totalDitolak = state.logs.filter(l => l.status === 'DITOLAK').length;
       return `
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <div class="flex items-center justify-between mb-3">
-              <span class="text-xs font-bold uppercase text-slate-400">Total Personel</span>
-              <span class="p-2 bg-blue-50 text-blue-600 rounded-xl"><i data-lucide="users" class="w-5 h-5"></i></span>
-            </div>
-            <p class="text-3xl font-extrabold text-slate-800">${state.users.length}</p>
-            <p class="text-xs text-slate-500 mt-1">Admin, Operator & Petugas</p>
-          </div>
-          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <div class="flex items-center justify-between mb-3">
-              <span class="text-xs font-bold uppercase text-slate-400">Absen Berhasil</span>
-              <span class="p-2 bg-emerald-50 text-emerald-600 rounded-xl"><i data-lucide="check-circle-2" class="w-5 h-5"></i></span>
-            </div>
-            <p class="text-3xl font-extrabold text-emerald-600">${totalHadir}</p>
-            <p class="text-xs text-slate-500 mt-1">Terverifikasi wajah & kedip 2x</p>
-          </div>
-          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <div class="flex items-center justify-between mb-3">
-              <span class="text-xs font-bold uppercase text-slate-400">Absen Ditolak</span>
-              <span class="p-2 bg-red-50 text-red-600 rounded-xl"><i data-lucide="shield-alert" class="w-5 h-5"></i></span>
-            </div>
-            <p class="text-3xl font-extrabold text-red-600">${totalDitolak}</p>
-            <p class="text-xs text-slate-500 mt-1">Di luar jadwal / radius &gt; 10m</p>
-          </div>
-          <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-            <div class="flex items-center justify-between mb-3">
-              <span class="text-xs font-bold uppercase text-slate-400">Titik Pos Jaga</span>
-              <span class="p-2 bg-amber-50 text-amber-600 rounded-xl"><i data-lucide="map-pin" class="w-5 h-5"></i></span>
-            </div>
-            <p class="text-3xl font-extrabold text-slate-800">${state.posts.length}</p>
-            <p class="text-xs text-slate-500 mt-1">Batas Radius Maks: 10 Meter</p>
-          </div>
-        </div>
+        <div class="hanya-desktop bg-white rounded-2xl border border-slate-200 shadow-sm p-5 mb-6">${statistik()}</div>
 
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="p-5 border-b border-slate-100 flex items-center justify-between">
@@ -772,7 +793,9 @@
 
     // Jarak (meter) antara lokasi perangkat dan pos jaga petugas
     function ambilGPS() {
-      return new Promise(selesai => {
+      muat('Membaca lokasi GPS…');
+      return new Promise(lanjut => {
+        const selesai = hasil => { muat(); lanjut(hasil); };
         const gagal = pesan => { showToast(pesan, 'error'); selesai(false); };
         if (!navigator.geolocation) return gagal('Browser tidak mendukung GPS.');
         navigator.geolocation.getCurrentPosition(p => {
@@ -1499,11 +1522,16 @@
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.target));
       const name = f.name.trim(), baru = f.baru.trim();
-      if (f.lama.trim() !== state.auth[1]) return showToast('Password saat ini salah.', 'error');
+      const cek = await server('loginUser', state.auth[0], f.lama.trim());
+      if (!cek.ok) return showToast('Password saat ini salah.', 'error');
       if (baru !== f.ulang.trim()) return showToast('Ulangan password baru tidak sama.', 'error');
       if (baru && baru.length < 6) return showToast('Password baru minimal 6 karakter.', 'warning');
       if (!name || !await kirim('updateProfile', { name, password: baru })) return;
-      if (baru) state.auth[1] = baru;
+      if (baru) {
+        const segar = await server('getInitialData', state.auth[0], baru);
+        state.auth[1] = segar.token || baru;
+        simpanSesi(state.auth[0], segar.token);
+      }
       state.currentUser.name = name;
       document.getElementById('user-display-name').textContent = name;
       document.getElementById('user-avatar').textContent = name.charAt(0).toUpperCase();
@@ -1595,6 +1623,12 @@
       mode.addEventListener('change', () => mode.matches && location.reload());
     })();
     if ('serviceWorker' in navigator && !window.google) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+    // Sudah pernah masuk: langsung ke dashboard sampai menekan Keluar
+    try {
+      const sesi = JSON.parse(localStorage.getItem(KUNCI_SESI));
+      if (sesi) masuk(...sesi);
+    } catch (e) {}
 
     // Inisialisasi ikon pertama kali
     lucide.createIcons();
