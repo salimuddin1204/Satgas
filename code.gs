@@ -185,18 +185,58 @@ function loginUser(username, password) {
   }
 }
 
+/** Jam shift (menit sejak 00.00 WIB). Ubah juga di index.html bila jam diganti */
+const ZONA = 'Asia/Jakarta';
+const SHIFT = [
+  { nama: 'Pagi', buka: 420, batasMasuk: 600, pulang: 720, tutup: 765 },
+  { nama: 'Sore', buka: 766, batasMasuk: 900, pulang: 1020, tutup: 1080 }
+];
+
+function menitDari(waktu) {
+  const m = String(waktu).match(/(\d{1,2})\D(\d{2})/);
+  if (!m) return 0;
+  const jam = /pm/i.test(waktu) ? Number(m[1]) % 12 + 12 : Number(m[1]);
+  return jam * 60 + Number(m[2]);
+}
+
 /**
- * Menyimpan Log Absensi (HADIR / DITOLAK) ke Google Sheets
+ * Menyimpan Log Absensi. Tanggal & jam memakai jam server,
+ * sehingga jam HP yang diubah tidak berpengaruh.
  */
 function saveAttendanceLog(username, password, log) {
+  const kunci = LockService.getScriptLock();
   try {
+    kunci.waitLock(20000);
     const me = cekAkun(username, password);
+    const kini = new Date();
+    const date = Utilities.formatDate(kini, ZONA, 'yyyy-MM-dd');
+    const time = Utilities.formatDate(kini, ZONA, 'HH:mm:ss');
+    if (log.status === 'HADIR' || log.status === 'PULANG') {
+      const menit = menitDari(time);
+      const s = SHIFT.filter(x => menit >= x.buka && menit <= x.tutup)[0];
+      if (!s) throw new Error('Di luar jam absen');
+      const pos = sheetToObjects(SHEET_POSTS)[0];
+      if (!pos || !(parseFloat(log.distance) <= (Number(pos.radius) || 10))) throw new Error('Di luar radius pos jaga');
+      const hariIni = sheetToObjects(SHEET_LOGS).filter(l => String(l.nrp) === String(me.nrp) && l.date === date &&
+        (menitDari(l.time) <= SHIFT[0].tutup ? 'Pagi' : 'Sore') === s.nama);
+      const sudah = status => hariIni.some(l => l.status === status);
+      if (sudah(log.status)) throw new Error('Sudah tercatat');
+      if (log.status === 'HADIR' && menit > s.batasMasuk) throw new Error('Batas absen masuk sudah lewat');
+      if (log.status === 'PULANG' && (!sudah('HADIR') || menit < s.pulang)) throw new Error('Belum waktunya absen pulang');
+    } else if (log.status !== 'DITOLAK') {
+      throw new Error('Status tidak dikenal');
+    }
     log.name = me.name;
     log.nrp = me.nrp;
+    log.date = date;
+    log.time = time;
     tambahBaris(SHEET_LOGS, log);
-    return { ok: true };
+    SpreadsheetApp.flush();
+    return { ok: true, date: date, time: time };
   } catch (err) {
     return { ok: false, message: err.toString() };
+  } finally {
+    kunci.releaseLock();
   }
 }
 
@@ -309,11 +349,13 @@ function savePos(username, password, data) {
     cekAkun(username, password, 'admin');
     const lat = Number(data.lat), lng = Number(data.lng);
     if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && lat && lng)) throw new Error('Koordinat tidak valid');
+    const radius = data.radius === undefined ? 10 : Number(data.radius);
+    if (!(radius >= 5 && radius <= 500)) throw new Error('Batas jarak harus 5 sampai 500 meter');
     const sheet = getDb().getSheetByName(SHEET_POSTS);
     sheet.clearContents();
     sheet.appendRow(['id', 'name', 'lat', 'lng', 'radius']);
-    sheet.appendRow(['POS-01', 'Pos Sekurity Biro Rektorat', lat, lng, 10]);
-    return { ok: true };
+    sheet.appendRow(['POS-01', 'Pos Sekurity Biro Rektorat', lat, lng, radius]);
+    return { ok: true, radius: radius };
   } catch (err) {
     return { ok: false, message: err.toString() };
   }
@@ -323,8 +365,14 @@ function savePos(username, password, data) {
 function updateSchedule(username, password, data) {
   try {
     if (cekAkun(username, password).role === 'user') throw new Error('Akses ditolak');
-    tulisKolom(data.id, { isOnSchedule: data.isOnSchedule, team: data.team });
-    return { ok: true };
+    const nilai = { isOnSchedule: data.isOnSchedule, team: data.team };
+    // Awalan ' agar "1,4" tidak dibaca Sheets sebagai angka desimal
+    if (data.days !== undefined) {
+      if (!/^([0-6](,[0-6])*)?$/.test(data.days)) throw new Error('Hari tugas tidak valid');
+      nilai.days = "'" + data.days;
+    }
+    tulisKolom(data.id, nilai);
+    return { ok: true, days: data.days !== undefined };
   } catch (err) {
     return { ok: false, message: err.toString() };
   }
@@ -393,12 +441,62 @@ function saveMemberPhoto(username, password, data) {
   }
 }
 
+/** Laporan Excel disimpan di folder Drive milik pemilik skrip */
+const FOLDER_LAPORAN = 'Laporan SATGAS';
+// true: siapa pun yang memegang tautan bisa melihat file. false: hanya pemilik Drive.
+const BAGIKAN_VIA_TAUTAN = true;
+
+/** Jalankan SEKALI dari editor untuk memberi izin akses Drive */
+function izinkanDrive() {
+  folderLaporan();
+}
+
+function folderLaporan() {
+  const ada = DriveApp.getFoldersByName(FOLDER_LAPORAN);
+  return ada.hasNext() ? ada.next() : DriveApp.createFolder(FOLDER_LAPORAN);
+}
+
+function simpanLaporan(username, password, data) {
+  try {
+    if (cekAkun(username, password).role === 'user') throw new Error('Akses ditolak');
+    const nama = String(data.nama || '');
+    if (!/^Laporan SATGAS [0-9 ()-]+\.xlsx$/.test(nama) || String(data.isi).length > 7000000) throw new Error('File tidak valid');
+    const blob = Utilities.newBlob(Utilities.base64Decode(data.isi),
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', nama);
+    const file = folderLaporan().createFile(blob);
+    let dibagikan = false;
+    if (BAGIKAN_VIA_TAUTAN) {
+      try {
+        file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+        dibagikan = true;
+      } catch (e) {} // Sebagian akun kampus melarang berbagi lewat tautan
+    }
+    return { ok: true, nama: nama, url: file.getUrl(), dibagikan: dibagikan };
+  } catch (err) {
+    return { ok: false, message: err.toString() };
+  }
+}
+
+function daftarLaporan(username, password) {
+  try {
+    if (cekAkun(username, password).role === 'user') throw new Error('Akses ditolak');
+    const isi = folderLaporan().getFiles(), files = [];
+    while (isi.hasNext()) {
+      const f = isi.next();
+      files.push({ nama: f.getName(), url: f.getUrl(), waktu: f.getDateCreated().getTime() });
+    }
+    return { ok: true, files: files.sort((a, b) => b.waktu - a.waktu).slice(0, 20) };
+  } catch (err) {
+    return { ok: false, message: err.toString() };
+  }
+}
+
 /** Pintu API untuk halaman yang di-hosting di luar Apps Script (agar kamera bisa dipakai) */
 function doPost(e) {
   let hasil;
   try {
     const req = JSON.parse(e.postData.contents);
-    const api = { loginUser, getInitialData, saveAttendanceLog, addUserToSheet, deleteUserFromSheet, saveFace, savePos, updateSchedule, updateProfile, updatePhoto, updateMember, saveMemberPhoto };
+    const api = { loginUser, getInitialData, saveAttendanceLog, addUserToSheet, deleteUserFromSheet, saveFace, savePos, updateSchedule, updateProfile, updatePhoto, updateMember, saveMemberPhoto, simpanLaporan, daftarLaporan };
     if (!Object.prototype.hasOwnProperty.call(api, req.fn)) throw new Error('Perintah tidak dikenal');
     hasil = api[req.fn].apply(null, req.args);
   } catch (err) {
