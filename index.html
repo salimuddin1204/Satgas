@@ -118,6 +118,21 @@
     .statistik span{width:52px;height:52px;border-radius:18px;display:flex;align-items:center;justify-content:center;color:#fff;background:var(--w);box-shadow:0 6px 14px -4px var(--w)}
     .statistik b{font-size:22px;font-weight:800;color:var(--w);line-height:1.2}
     .statistik small{font-size:10px;font-weight:600;color:#475569;line-height:1.25}
+    #cetak{position:fixed;inset:0;z-index:120;overflow:auto;background:#64748b;font-family:Carlito,Calibri,Inter,sans-serif}
+    #cetak-alat{position:sticky;top:0;left:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:calc(8px + env(safe-area-inset-top,0px)) 8px 8px;background:#0a1a44;font-size:13px}
+    #cetak-alat>*{border-radius:10px;padding:8px 14px;background:#fff;color:#0f172a;font-weight:700}
+    #cetak-kertas{width:1100px;margin:12px auto;padding:20px;background:#fff;color:#000}
+    #cetak-kertas table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
+    #cetak-kertas th,#cetak-kertas td{border:1px solid #000;padding:3px 0;text-align:center;height:24px;overflow:hidden}
+    #cetak-kertas .nama{text-align:left;padding-left:8px;font-weight:700}
+    @media print{
+      @page{size:A4 landscape;margin:8mm}
+      body.mode-cetak{background:#fff!important;height:auto!important;overflow:visible!important}
+      body.mode-cetak>:not(#cetak){display:none!important}
+      #cetak{position:static;overflow:visible;background:#fff}
+      #cetak-alat{display:none}
+      #cetak-kertas{margin:0;padding:0;zoom:.97!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    }
     #cam-isyarat{position:absolute;left:50%;top:70%;transform:translateX(-50%);display:none;flex-direction:column;align-items:center;gap:6px;background:rgba(0,0,0,.72);color:#fff;border-radius:16px;padding:10px 18px;white-space:nowrap}
     #cam-isyarat span{font-size:56px;line-height:1;font-weight:800;color:#60a5fa;animation:geser .9s ease-in-out infinite}
     #cam-isyarat b{font-size:18px}
@@ -155,6 +170,14 @@
   <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
 </head>
 <body class="antialiased selection:bg-emerald-500 selection:text-white">
+  <div id="cetak" class="hidden">
+    <div id="cetak-alat">
+      <button onclick="tutupCetak()">← Tutup</button>
+      <label>Bulan <input type="month" id="cetak-bulan" onchange="this.value&&isiCetak(this.value)"></label>
+      <button onclick="window.print()">Cetak / Simpan PDF</button>
+    </div>
+    <div id="cetak-kertas"></div>
+  </div>
   <div id="muat" role="status"><div><i></i><p id="muat-teks">Memproses…</p></div></div>
   <div id="gerbang-instal" role="dialog" aria-modal="true" aria-labelledby="instal-judul">
     <img src="/icon-192.png" alt="" width="96" height="96" class="rounded-3xl">
@@ -495,6 +518,7 @@
     function logout() {
       hapusSesi();
       saring.siapa = '';
+      tutupCetak();
       Object.assign(state, { currentUser: null, auth: null, pos: null });
       document.getElementById('login-form').reset();
       document.getElementById('app-view').classList.add('hidden');
@@ -527,7 +551,8 @@
         items = [
           { id: 'laporan', label: 'Kontrol Kehadiran', icon: 'file-spreadsheet' },
           { id: 'rekap', label: 'Rekap Bulanan', icon: 'calendar-range' },
-          { id: 'jadwal', label: 'Jadwal', icon: 'calendar-clock' }
+          { id: 'jadwal', label: 'Jadwal', icon: 'calendar-clock' },
+          { id: 'kehadiran', label: 'Cek Kehadiran', icon: 'list-checks' }
         ];
       } else {
         items = [
@@ -542,7 +567,7 @@
       // Navigasi bawah untuk HP
       const cari = id => items.find(i => i.id === id);
       const utama = role === 'admin' ? 'rekam' : role === 'operator' ? 'laporan' : 'absensi';
-      const lain = (role === 'admin' ? ['dashboard', 'daftar', 'laporan'] : role === 'operator' ? ['jadwal', 'rekap'] : ['jadwal', 'kehadiran']).map(cari);
+      const lain = (role === 'admin' ? ['dashboard', 'daftar', 'laporan'] : role === 'operator' ? ['jadwal', 'kehadiran'] : ['jadwal', 'kehadiran']).map(cari);
       const tombol = (i, kelas = '') => `<button onclick="navigateTo('${i.id}')" class="${kelas} ${state.activePage === i.id ? 'aktif' : ''}"><span><i data-lucide="${i.icon}" class="w-6 h-6"></i></span>${({ kehadiran: 'Kehadiran', rekap: 'Rekap', dashboard: 'Beranda', daftar: 'Daftar', jadwal: 'Jadwal', laporan: 'Laporan', absensi: 'Absen' })[i.id]}</button>`;
       const kiri = Math.ceil(lain.length / 2);
       document.getElementById('bottom-nav').innerHTML = lain.slice(0, kiri).map(i => tombol(i)).join('') + tombol(cari(utama), 'tengah')
@@ -640,13 +665,91 @@
         <div class="grid grid-cols-4 gap-x-2 gap-y-4 px-4 mt-5">${state.menu.map(i => `<button onclick="navigateTo('${i.id}')" class="flex flex-col items-center gap-1.5 text-[10px] leading-tight font-semibold text-slate-700 text-center">
           <span class="p-3 rounded-2xl bg-white shadow-sm text-emerald-700"><i data-lucide="${i.icon}" class="w-5 h-5"></i></span>${i.label}</button>`).join('')}</div>
         <div class="px-4 mt-5">
-          <h3 class="font-bold text-slate-800 text-sm mb-2">Riwayat Absensi</h3>
+          ${petugas ? `          <h3 class="font-bold text-slate-800 text-sm mb-2">Riwayat Absensi</h3>
           ${riwayat.map(l => `<div class="bg-white rounded-xl p-3 mb-2 flex items-center gap-3">
             <span class="p-2 rounded-full ${l.status === 'HADIR' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}"><i data-lucide="map-pin" class="w-4 h-4"></i></span>
             <div class="min-w-0 flex-1"><p class="text-xs font-bold text-slate-800 truncate">${aman(petugas ? l.post : l.name)}</p><p class="text-[11px] text-slate-500">${aman(l.date)} · ${aman(l.time)}</p></div>
-            <span class="text-[10px] font-bold ${l.status === 'HADIR' ? 'text-emerald-700' : 'text-red-600'}">${aman(l.status)}</span></div>`).join('') || '<p class="text-xs text-slate-500">Belum ada absensi.</p>'}
+            <span class="text-[10px] font-bold ${l.status === 'HADIR' ? 'text-emerald-700' : 'text-red-600'}">${aman(l.status)}</span></div>`).join('') || '<p class="text-xs text-slate-500">Belum ada absensi.</p>'}` : riwayatHari()}
         </div>
       </section>`;
+    }
+
+    // Riwayat satu hari aktif terakhir (hari ini bila sudah ada absensi)
+    function riwayatHari() {
+      const hariIniTeks = new Date().toLocaleDateString('sv-SE');
+      const tgl = state.logs.map(l => String(l.date)).filter(t => t <= hariIniTeks).sort().pop();
+      const daftar = state.logs.filter(l => l.date === tgl);
+      const label = tgl ? new Date(tgl + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+      return `<div class="flex items-center justify-between mb-2">
+          <h3 class="font-bold text-slate-800 text-sm">Riwayat Absensi</h3>
+          <button onclick="lihatSemua('${tgl || hariIniTeks}')" class="text-xs font-bold text-emerald-600">Lihat semua →</button>
+        </div>
+        ${tgl ? `<p class="text-xs text-slate-500 mb-2">${label} · ${daftar.length} catatan</p>` : ''}
+        ${daftar.map(l => `<div class="bg-white border border-slate-200 rounded-xl p-3 mb-2 flex items-center gap-3">
+          <div class="min-w-0 flex-1"><p class="text-xs font-bold text-slate-800 truncate">${amanTeks(l.name)}</p><p class="text-[11px] text-slate-500">${amanTeks(l.time)} · ${amanTeks(l.post)}</p></div>
+          <span class="text-[10px] font-bold ${l.status === 'HADIR' ? 'text-emerald-700' : 'text-red-600'}">${amanTeks(l.status)}</span></div>`).join('') || '<p class="text-xs text-slate-500">Belum ada absensi.</p>'}
+        <button onclick="bukaCetak('${(tgl || hariIniTeks).slice(0, 7)}')" class="grad w-full rounded-xl py-3 mt-1 text-sm font-bold text-white">Print Preview Absen Hadir</button>`;
+    }
+    function lihatSemua(tgl) {
+      Object.assign(saring, { siapa: '', periode: 'hari' });
+      tglPilih = tgl;
+      navigateTo('kehadiran');
+    }
+
+    // Lembar "ABSEN HADIR": centang pada tanggal yang sudah absen (Pagi sebelum pukul 12.00)
+    function isiCetak(bulan) {
+      const [tahun, bln] = bulan.split('-').map(Number);
+      const namaBulan = new Date(tahun, bln - 1, 1).toLocaleDateString('id-ID', { month: 'long' });
+      const tanggal = Array.from({ length: 31 }, (_, i) => i + 1);
+      const hadir = new Set(state.logs.filter(l => l.status === 'HADIR' && String(l.date).startsWith(bulan))
+        .map(l => `${l.nrp}|${Number(String(l.date).slice(8, 10))}|${parseInt(l.time, 10) < 12 ? 'Pagi' : 'Sore'}`));
+      const kelompok = TIM.map((t, i) => [i + 1, anggotaTim(t)]);
+      const tanpaTim = state.users.filter(u => u.role === 'user' && !TIM.includes(u.team));
+      if (tanpaTim.length) kelompok.push(['-', tanpaTim]);
+      const badan = kelompok.map(([nomor, anggota]) => {
+        const orang = [...anggota];
+        while (orang.length < ISI_TIM) orang.push(null);
+        return '<tbody style="border-top:3px double #000">' + orang.map((u, i) => ['Pagi', 'Sore'].map((waktu, j) => `<tr>
+          ${!i && !j ? `<td rowspan="${orang.length * 2}"><b>${nomor}</b></td>` : ''}
+          ${!j ? `<td rowspan="2" class="nama">${u ? amanTeks(u.name) : ''}</td>` : ''}
+          <td style="text-align:left;padding-left:8px">${waktu}</td>
+          ${tanggal.map(d => `<td>${u && hadir.has(`${u.nrp}|${d}|${waktu}`) ? '✓' : ''}</td>`).join('')}</tr>`).join('')).join('') + '</tbody>';
+      }).join('');
+      document.getElementById('cetak-kertas').innerHTML = `
+        <div style="display:flex;justify-content:center;align-items:center;gap:40px;border-bottom:3px solid #000;padding-bottom:8px">
+          <div class="logo-satgas" style="width:80px;height:80px;background-size:contain;background-repeat:no-repeat;background-position:center"></div>
+          <div style="text-align:center;font-family:Cambria,Georgia,serif">
+            <p style="font-size:14px">YAYASAN PEMBANGUNAN KAMPUS JABAL GHAFUR</p>
+            <p style="font-size:24px;font-weight:700">UNIVERSITAS JABAL GHAFUR</p>
+            <p style="font-size:12px;font-weight:700">GLE GAPUI - SIGLI</p>
+            <p style="font-size:9px">Alamat: Glegapui Sigli. Jln. Sigli-Lamlo · Email: unigha@unigha.ac.id · Website: www.unigha.ac.id</p>
+          </div>
+        </div>
+        <p style="text-align:center;font-size:18px;font-weight:700;margin-top:24px">ABSEN HADIR</p>
+        <p style="text-align:center;font-size:18px;margin-bottom:12px">SECURITY KAMPUS UNIVERSITAS JABAL GHAFUR</p>
+        <table>
+          <colgroup><col style="width:36px"><col style="width:150px"><col style="width:84px">${tanggal.map(() => '<col>').join('')}</colgroup>
+          <thead><tr><th rowspan="2">TIM</th><th rowspan="2">NAMA</th><th rowspan="2">PAGI / SORE</th>
+            <th colspan="31" style="text-align:right;padding-right:8px;color:#c00000">BULAN ${namaBulan.toUpperCase()} ${tahun}</th></tr>
+          <tr>${tanggal.map(d => `<th>${d}</th>`).join('')}</tr></thead>
+          ${badan}
+        </table>
+        <div style="margin:28px 40px 0 auto;width:220px;font-size:12px;break-inside:avoid">
+          <p>Gle Gapui, ....................</p><p>Ka. Biro Adm. Umum</p>
+          <p style="margin-top:52px;font-weight:700">Jafaruddin, M. Pd</p>
+        </div>`;
+    }
+    function bukaCetak(bulan) {
+      document.getElementById('cetak-bulan').value = bulan;
+      isiCetak(bulan);
+      document.getElementById('cetak').classList.remove('hidden');
+      document.getElementById('cetak-kertas').style.zoom = Math.min(1, (innerWidth - 16) / 1100);
+      document.body.classList.add('mode-cetak');
+      pasangPenjaga();
+    }
+    function tutupCetak() {
+      document.getElementById('cetak').classList.add('hidden');
+      document.body.classList.remove('mode-cetak');
     }
 
     function statistik() {
@@ -670,40 +773,7 @@
       return `
         <div class="hanya-desktop bg-white rounded-2xl border border-slate-200 shadow-sm p-5 mb-6">${statistik()}</div>
 
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-          <div class="p-5 border-b border-slate-100 flex items-center justify-between">
-            <h3 class="font-bold text-slate-800">Aktivitas Absensi Terbaru</h3>
-            <button onclick="navigateTo('laporan')" class="text-xs font-bold text-emerald-600 hover:underline">Lihat Semua →</button>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-sm">
-              <thead class="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>
-                  <th class="px-5 py-3">Waktu</th>
-                  <th class="px-5 py-3">Nama Anggota</th>
-                  <th class="px-5 py-3">Pos Jaga</th>
-                  <th class="px-5 py-3">Jarak GPS</th>
-                  <th class="px-5 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-slate-100">
-                ${state.logs.slice(0, 5).map(log => `
-                  <tr class="hover:bg-slate-50">
-                    <td class="px-5 py-3.5 font-mono text-xs text-slate-600">${log.time}</td>
-                    <td class="px-5 py-3.5 font-semibold text-slate-800">${log.name}</td>
-                    <td class="px-5 py-3.5 text-slate-600">${log.post}</td>
-                    <td class="px-5 py-3.5 font-medium">${log.distance}</td>
-                    <td class="px-5 py-3.5">
-                      <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                        log.status === 'HADIR' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
-                      }">${log.status}</span>
-                    </td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <div class="hanya-desktop bg-white rounded-2xl border border-slate-200 shadow-sm p-5">${riwayatHari()}</div>
       `;
     }
 
@@ -1593,7 +1663,7 @@
           <label>Anggota<select onchange="saring.siapa=this.value;navigateTo('kehadiran')" class="${gaya}">${opsi('', 'Semua anggota', saring.siapa)}${state.users.filter(u => u.role === 'user').map(u => opsi(u.nrp, u.name, saring.siapa)).join('')}</select></label>
           <label>Periode<select onchange="saring.periode=this.value;navigateTo('kehadiran')" class="${gaya}">${opsi('hari', 'Per hari', saring.periode)}${opsi('bulan', 'Per bulan', saring.periode)}</select></label>
           <label>${harian ? 'Tanggal' : 'Bulan'}<input type="${harian ? 'date' : 'month'}" value="${waktu}" onchange="${harian ? 'tglPilih' : 'blnPilih'}=this.value;navigateTo('kehadiran')" class="${gaya}"></label>
-          <button onclick="unduhKehadiran()" class="grad rounded-xl px-4 py-2.5 text-white">Unduh CSV</button>
+          <div class="flex gap-2"><button onclick="unduhKehadiran()" class="flex-1 rounded-xl px-3 py-2.5 bg-slate-100 text-slate-700">Unduh CSV</button>${state.currentUser.role !== 'user' ? `<button onclick="bukaCetak('${waktu.slice(0, 7)}')" class="grad flex-1 rounded-xl px-3 py-2.5 text-white">Print Preview</button>` : ''}</div>
         </div>
         <div class="grid grid-cols-2 gap-3 mb-3">${kotak(total[0], harian ? 'Hadir' : 'Total hari hadir', '#16a34a')}${kotak(total[1], harian ? 'Ditolak' : 'Total hari ditolak', '#dc2626')}</div>`
         + (baris.length ? tabel(kepala, baris.map(b => b.map(aman))) : '<p class="bg-white rounded-2xl p-4 text-sm text-slate-500">Belum ada data pada periode ini.</p>');
@@ -1769,7 +1839,8 @@
       if (!state.currentUser) return;
       const terbuka = id => !document.getElementById(id).classList.contains('hidden');
       const awal = halamanAwal(state.currentUser.role);
-      if (terbuka('camera-fullscreen-modal')) closeFullscreenCamera();
+      if (terbuka('cetak')) tutupCetak();
+      else if (terbuka('camera-fullscreen-modal')) closeFullscreenCamera();
       else if (terbuka('modal-backdrop')) closeModal();
       else if (terbuka('sidebar-overlay')) toggleSidebar();
       else if (state.activePage !== awal) navigateTo(awal);
