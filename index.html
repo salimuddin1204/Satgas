@@ -132,7 +132,7 @@
     .kartu .foto img{width:100%;height:100%;object-fit:cover}
     .kartu .nama-kartu{left:3mm;right:3mm;top:58.6mm;height:7.4mm;padding:0 2mm;border-radius:1.6mm;background:#1f3f9e;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;line-height:1.05;text-transform:uppercase}
     .kartu .kampus{left:3mm;right:3mm;top:67.2mm;height:4.6mm;line-height:4.6mm;background:#1f3f9e;color:#fff;font-size:6.6pt;font-weight:700;white-space:nowrap}
-    .kartu .nomor{left:0;right:0;top:72.6mm;font-size:15pt;font-weight:800}
+    .kartu .nomor{left:0;right:0;top:72.8mm;font-size:12pt;white-space:nowrap;font-weight:800}
     .kartu .logo-kecil{right:4mm;bottom:2mm;width:6.5mm;height:6.5mm}
     .kartu .tanda-air{left:7mm;right:7mm;top:25mm;height:40mm;opacity:.22}
     .kartu.belakang h4{left:0;right:0;top:7.5mm;font-size:9.5pt;font-weight:800}
@@ -787,7 +787,7 @@
       const admin = state.currentUser.role === 'admin';
       const jumlah = status => state.logs.filter(l => l.status === status).length;
       return `<div class="statistik">${[
-        ['users', 'Total Personel', state.users.length, '#2563eb', 'akun'],
+        ['users', 'Total Personel', state.users.filter(u => u.role === 'user').length, '#2563eb', 'rekam'],
         ['check-circle-2', 'Absensi Berhasil', jumlah('HADIR'), '#16a34a', 'laporan'],
         ['shield-x', 'Absensi Ditolak', jumlah('DITOLAK'), '#dc2626', 'laporan'],
         ['map-pin', 'Titik Pos Jaga', state.posts.length, '#d97706', 'pos']
@@ -1466,14 +1466,13 @@
       <path fill="#e5e7eb" d="M0 560C25 710 115 815 280 856H0Z"/><path fill="#1f3f9e" d="M0 640C25 750 90 822 210 856H0Z"/></svg>`;
     function kartuHTML(u) {
       const nama = String(u.name);
-      const nomor = (String(u.nrp).match(/\d+$/) || [u.nrp])[0];
       return `<div class="kartu-pasang">
         <div class="kartu">
           ${LENGKUNG_DEPAN}<div class="logo-unigha logo-atas"></div><p class="judul">SECURITY</p>
           <div class="foto">${fotoSah(u.photo) ? `<img src="${u.photo}" alt="Foto ${amanTeks(nama)}">` : '[PAS FOTO]'}</div>
           <p class="nama-kartu" style="font-size:${nama.length > 24 ? 7 : nama.length > 16 ? 8.5 : 11}pt">${amanTeks(nama)}</p>
           <p class="kampus">UNIVERSITAS JABAL GHAFUR</p>
-          <p class="nomor">${amanTeks(nomor)}</p>
+          <p class="nomor">${amanTeks(u.nrp)}</p>
           <div class="logo-unigha logo-kecil"></div>
         </div>
         <div class="kartu belakang">
