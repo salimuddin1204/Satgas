@@ -122,21 +122,25 @@
     /* Kartu anggota ukuran ID-1 (54 x 85,6 mm) */
     #cetak-kertas.mode-kartu{width:auto;max-width:900px;display:flex;flex-wrap:wrap;gap:6mm;justify-content:center;font-family:Inter,sans-serif}
     .kartu-pasang{display:flex;break-inside:avoid;page-break-inside:avoid}
-    .kartu{width:54mm;height:85.6mm;position:relative;overflow:hidden;box-sizing:border-box;border:.3mm solid #94a3b8;background:#fff;color:#0a1a44;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .kartu>*{position:absolute;left:0;right:0;margin:0}
-    .kartu .atas{top:0;height:30mm;background:#0a1a44;border-bottom:1.6mm solid #f7e600}
-    .kartu .logo-unigha{top:2.5mm;height:15mm}
-    .kartu .judul{top:19mm;color:#fff;font-size:17pt;font-weight:800;letter-spacing:1.5pt;line-height:1.2}
-    .kartu .foto{left:15mm;right:15mm;top:34mm;height:29mm;border:.7mm solid #0a1a44;background:#e2e8f0;display:flex;align-items:center;justify-content:center;font-size:7pt;color:#64748b}
+    .kartu{width:54mm;height:85.6mm;position:relative;overflow:hidden;box-sizing:border-box;border:.2mm solid #cbd5e1;border-radius:3mm;background:#fff;color:#0b0b0b;text-align:center;font-family:Arimo,Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .kartu+.kartu{margin-left:2mm}
+    .kartu>*{position:absolute;margin:0;box-sizing:border-box}
+    .kartu .lengkung{left:0;top:0;width:100%;height:100%}
+    .kartu .logo-atas{left:0;right:0;top:4mm;height:12mm}
+    .kartu .judul{left:4.5mm;right:4mm;top:17.6mm;height:10.6mm;line-height:10.6mm;background:#1f3f9e;color:#fff;font-size:19pt;font-weight:800}
+    .kartu .foto{left:12.5mm;width:29mm;top:29.5mm;height:29mm;border:1mm solid #1f3f9e;border-radius:50%;overflow:hidden;background:#f1f5f9;display:flex;align-items:center;justify-content:center;font-size:7.5pt;font-weight:700;color:#6b7280}
     .kartu .foto img{width:100%;height:100%;object-fit:cover}
-    .kartu .nama-kartu{top:64.5mm;height:7mm;padding:0 2mm;display:flex;align-items:center;justify-content:center;font-weight:800;line-height:1.1;text-transform:uppercase;background:#f7e600}
-    .kartu .kampus{top:73mm;font-size:6.5pt;font-weight:700;line-height:1.35}
-    .kartu .nomor{bottom:0;height:6.5mm;background:#0a1a44;color:#fff;font-size:10pt;font-weight:800;line-height:6.5mm}
-    .kartu.belakang h4{top:4mm;font-size:11pt;font-weight:800}
-    .kartu.belakang ol{top:11mm;padding:0 3mm 0 6mm;list-style:decimal;text-align:left;font-size:6.2pt;line-height:1.4}
-    .kartu.belakang li{margin-bottom:1.6mm}
-    .kartu.belakang .logo-unigha{top:52mm;height:11mm}
-    .kartu.belakang .alamat{bottom:0;padding:2.5mm 2mm;background:#0a1a44;color:#fff;font-size:5.8pt;line-height:1.45;border-top:1.2mm solid #f7e600}
+    .kartu .nama-kartu{left:3mm;right:3mm;top:58.6mm;height:7.4mm;padding:0 2mm;border-radius:1.6mm;background:#1f3f9e;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;line-height:1.05;text-transform:uppercase}
+    .kartu .kampus{left:3mm;right:3mm;top:67.2mm;height:4.6mm;line-height:4.6mm;background:#1f3f9e;color:#fff;font-size:6.6pt;font-weight:700;white-space:nowrap}
+    .kartu .nomor{left:0;right:0;top:72.6mm;font-size:15pt;font-weight:800}
+    .kartu .logo-kecil{right:4mm;bottom:2mm;width:6.5mm;height:6.5mm}
+    .kartu .tanda-air{left:7mm;right:7mm;top:25mm;height:40mm;opacity:.22}
+    .kartu.belakang h4{left:0;right:0;top:7.5mm;font-size:9.5pt;font-weight:800}
+    .kartu.belakang ol{left:0;right:0;top:19mm;padding:0 3.5mm 0 7mm;list-style:decimal;text-align:left;font-size:6.7pt;line-height:1.35}
+    .kartu.belakang li{margin-bottom:2.6mm;padding-left:.5mm}
+    .kartu.belakang .alamat{left:0;right:0;bottom:6mm;font-size:6.5pt;font-weight:800;line-height:1.5}
+    .hari{display:inline-block;background:#15803d;color:#fff;border-radius:99px;padding:1px 9px;font:700 11px/1.6 Inter,sans-serif;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    #cetak-kertas th.hari-kolom{background:#15803d;color:#fff;font-size:9px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     #cetak{position:fixed;inset:0;z-index:120;overflow:auto;background:#64748b;font-family:Carlito,Calibri,Inter,sans-serif}
     #cetak-alat{position:sticky;top:0;left:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:calc(8px + env(safe-area-inset-top,0px)) 8px 8px;background:#0a1a44;font-size:13px}
     #cetak-alat>*{border-radius:10px;padding:8px 14px;background:#fff;color:#0f172a;font-weight:700}
@@ -672,10 +676,10 @@
       const hariLog = state.logs.filter(l => l.date === new Date().toLocaleDateString('sv-SE'));
       const riwayat = state.logs.filter(l => !petugas || l.nrp === u.nrp).slice(0, 4);
       const kartu = petugas ? `
-        <div class="flex justify-between text-[11px] text-slate-500"><span>Jadwal hari ini</span><span>${tgl}</span></div>
+        <div class="flex justify-between text-[11px] text-slate-500"><span>Jadwal hari ini</span><span>${lencanaHari(hariIni())} ${tgl.split(', ').pop()}</span></div>
         <p class="text-center text-xl font-extrabold my-2 ${bolehAbsen(u) ? 'text-slate-800' : 'text-red-600'}">${bolehAbsen(u) ? 'Anda Bertugas' : 'Tidak Bertugas'}${u.team ? ' · Tim ' + aman(u.team) : ''}</p>
         <button onclick="openFullscreenCamera()" class="grad w-full rounded-xl py-3 text-sm font-bold">Absen Sekarang</button>` : `
-        <p class="text-[11px] text-slate-500 mb-2">${tgl}</p>
+        <p class="text-[11px] text-slate-500 mb-2">${lencanaHari(hariIni())} ${tgl.split(', ').pop()}</p>
         ${statistik()}`;
       return `<section id="beranda">
         <div class="kepala-hp">
@@ -691,7 +695,7 @@
           ${petugas ? `          <h3 class="font-bold text-slate-800 text-sm mb-2">Riwayat Absensi</h3>
           ${riwayat.map(l => `<div class="bg-white rounded-xl p-3 mb-2 flex items-center gap-3">
             <span class="p-2 rounded-full ${l.status === 'HADIR' ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600'}"><i data-lucide="map-pin" class="w-4 h-4"></i></span>
-            <div class="min-w-0 flex-1"><p class="text-xs font-bold text-slate-800 truncate">${aman(petugas ? l.post : l.name)}</p><p class="text-[11px] text-slate-500">${aman(l.date)} · ${aman(l.time)}</p></div>
+            <div class="min-w-0 flex-1"><p class="text-xs font-bold text-slate-800 truncate">${aman(petugas ? l.post : l.name)}</p><p class="text-[11px] text-slate-500">${lencanaHari(l.date)} ${aman(l.date)} · ${aman(l.time)}</p></div>
             <span class="text-[10px] font-bold ${l.status === 'HADIR' ? 'text-emerald-700' : 'text-red-600'}">${aman(l.status)}</span></div>`).join('') || '<p class="text-xs text-slate-500">Belum ada absensi.</p>'}` : riwayatHari()}
         </div>
       </section>`;
@@ -707,7 +711,7 @@
           <h3 class="font-bold text-slate-800 text-sm">Riwayat Absensi</h3>
           <button onclick="lihatSemua('${tgl || hariIniTeks}')" class="text-xs font-bold text-emerald-600">Lihat semua →</button>
         </div>
-        ${tgl ? `<p class="text-xs text-slate-500 mb-2">${label} · ${daftar.length} catatan</p>` : ''}
+        ${tgl ? `<p class="text-xs text-slate-500 mb-2">${lencanaHari(tgl)} ${label.split(', ').pop()} · ${daftar.length} catatan</p>` : ''}
         ${daftar.map(l => `<div class="bg-white border border-slate-200 rounded-xl p-3 mb-2 flex items-center gap-3">
           <div class="min-w-0 flex-1"><p class="text-xs font-bold text-slate-800 truncate">${amanTeks(l.name)}</p><p class="text-[11px] text-slate-500">${amanTeks(l.time)} · ${amanTeks(l.post)}</p></div>
           <span class="text-[10px] font-bold ${l.status === 'HADIR' ? 'text-emerald-700' : 'text-red-600'}">${amanTeks(l.status)}</span></div>`).join('') || '<p class="text-xs text-slate-500">Belum ada absensi.</p>'}
@@ -752,9 +756,11 @@
         <p style="text-align:center;font-size:18px;margin-bottom:12px">SECURITY KAMPUS UNIVERSITAS JABAL GHAFUR</p>
         <table>
           <colgroup><col style="width:36px"><col style="width:150px"><col style="width:84px">${tanggal.map(() => '<col>').join('')}</colgroup>
-          <thead><tr><th rowspan="2">TIM</th><th rowspan="2">NAMA</th><th rowspan="2">PAGI / SORE</th>
+          <thead><tr><th rowspan="3">TIM</th><th rowspan="3">NAMA</th><th rowspan="3">PAGI / SORE</th>
             <th colspan="31" style="text-align:right;padding-right:8px;color:#c00000">BULAN ${namaBulan.toUpperCase()} ${tahun}</th></tr>
-          <tr>${tanggal.map(d => `<th>${d}</th>`).join('')}</tr></thead>
+          <tr>${tanggal.map(d => `<th>${d}</th>`).join('')}</tr>
+          <tr>${tanggal.map(d => new Date(tahun, bln - 1, d).getMonth() === bln - 1
+            ? `<th class="hari-kolom">${namaHari(`${bulan}-${String(d).padStart(2, '0')}`).slice(0, 3)}</th>` : '<th></th>').join('')}</tr></thead>
           ${badan}
         </table>
         <div style="margin:28px 40px 0 auto;width:220px;font-size:12px;break-inside:avoid">
@@ -833,6 +839,7 @@
                       <p class="text-sm font-bold ${bolehAbsen(u) ? 'text-emerald-300' : 'text-red-300'}">
                         ${bolehAbsen(u) ? 'SESUAI JADWAL' : 'BUKAN JADWALNYA'}
                       </p>
+                        <p class="mt-1">${lencanaHari(hariIni())}</p>
                     </div>
                   </div>
                   <div class="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center gap-3">
@@ -1211,6 +1218,7 @@
             <table class="w-full text-left text-sm">
               <thead class="bg-slate-50 text-xs uppercase text-slate-500">
                 <tr>
+                  <th class="px-5 py-3">Hari</th>
                   <th class="px-5 py-3">Tanggal & Jam</th>
                   <th class="px-5 py-3">Nama Anggota</th>
                   <th class="px-5 py-3">Pos Jaga</th>
@@ -1222,6 +1230,7 @@
               <tbody class="divide-y divide-slate-100">
                 ${list.map(log => `
                   <tr class="hover:bg-slate-50">
+                    <td class="px-5 py-3.5">${lencanaHari(log.date)}</td>
                     <td class="px-5 py-3.5 font-mono text-xs text-slate-600">${log.date} ${log.time}</td>
                     <td class="px-5 py-3.5 font-semibold text-slate-800">${log.name}</td>
                     <td class="px-5 py-3.5 text-slate-600">${log.post}</td>
@@ -1448,26 +1457,35 @@
 
     // Daftar absen anggota hari ini (Admin)
     // ===== Kartu anggota =====
+    const LENGKUNG_DEPAN = `<svg class="lengkung" viewBox="0 0 540 856" preserveAspectRatio="none" aria-hidden="true">
+      <path fill="#e5e7eb" d="M0 0H235C110 40 35 130 0 265Z"/><path fill="#1f3f9e" d="M0 0H190C95 30 30 100 0 200Z"/>
+      <path fill="#1f3f9e" d="M385 0H540V150C510 75 460 25 385 0Z"/>
+      <path fill="#e5e7eb" d="M0 545C25 700 130 810 320 856H0Z"/><path fill="#1f3f9e" d="M0 610C30 735 110 820 255 856H0Z"/></svg>`;
+    const LENGKUNG_BELAKANG = `<svg class="lengkung" viewBox="0 0 540 856" preserveAspectRatio="none" aria-hidden="true">
+      <path fill="#e5e7eb" d="M270 0H540V350C500 180 410 60 270 0Z"/><path fill="#1f3f9e" d="M345 0H540V285C515 145 445 50 345 0Z"/>
+      <path fill="#e5e7eb" d="M0 560C25 710 115 815 280 856H0Z"/><path fill="#1f3f9e" d="M0 640C25 750 90 822 210 856H0Z"/></svg>`;
     function kartuHTML(u) {
       const nama = String(u.name);
+      const nomor = (String(u.nrp).match(/\d+$/) || [u.nrp])[0];
       return `<div class="kartu-pasang">
         <div class="kartu">
-          <div class="atas"></div><div class="logo-unigha"></div><p class="judul">SECURITY</p>
-          <div class="foto">${fotoSah(u.photo) ? `<img src="${u.photo}" alt="Foto ${amanTeks(nama)}">` : 'Pas foto'}</div>
-          <p class="nama-kartu" style="font-size:${nama.length > 24 ? 7 : nama.length > 16 ? 8.5 : 10.5}pt">${amanTeks(nama)}</p>
-          <p class="kampus">UNIVERSITAS JABAL GHAFUR<br>SIGLI</p>
-          <p class="nomor">${amanTeks(u.nrp)}</p>
+          ${LENGKUNG_DEPAN}<div class="logo-unigha logo-atas"></div><p class="judul">SECURITY</p>
+          <div class="foto">${fotoSah(u.photo) ? `<img src="${u.photo}" alt="Foto ${amanTeks(nama)}">` : '[PAS FOTO]'}</div>
+          <p class="nama-kartu" style="font-size:${nama.length > 24 ? 7 : nama.length > 16 ? 8.5 : 11}pt">${amanTeks(nama)}</p>
+          <p class="kampus">UNIVERSITAS JABAL GHAFUR</p>
+          <p class="nomor">${amanTeks(nomor)}</p>
+          <div class="logo-unigha logo-kecil"></div>
         </div>
         <div class="kartu belakang">
-          <h4>PERHATIAN</h4>
+          ${LENGKUNG_BELAKANG}<div class="logo-unigha tanda-air"></div>
+          <h4>PERHATIAN...!!!</h4>
           <ol>
-            <li>Kartu ini wajib dipakai selama bertugas di lingkungan Universitas Jabal Ghafur.</li>
-            <li>Kartu berlaku selama pemegangnya masih bertugas sebagai security kampus.</li>
-            <li>Kartu tidak boleh dipinjamkan. Penyalahgunaan ditindak sesuai peraturan kampus.</li>
-            <li>Bila menemukan kartu ini, harap kembalikan ke Biro Administrasi Umum.</li>
+            <li>Kartu tanda pengenal ini wajib dipakai selama berada di lingkungan kampus Unigha.</li>
+            <li>Kartu berlaku selama yang bersangkutan bertugas sebagai Security Unigha.</li>
+            <li>Penyalahgunaan kartu ini akan ditindak sesuai peraturan keamanan kampus Unigha.</li>
+            <li>Bila menemukan kartu ini harap kembalikan ke Pos Keamanan Universitas Jabal Ghafur (Unigha), Sigli.</li>
           </ol>
-          <div class="logo-unigha"></div>
-          <p class="alamat"><b>UNIVERSITAS JABAL GHAFUR</b><br>Glegapui, Jln. Sigli-Lamlo, Sigli<br>www.unigha.ac.id</p>
+          <p class="alamat">UNIVERSITAS JABAL GHAFUR<br>(UNIGHA) - SIGLI</p>
         </div>
       </div>`;
     }
@@ -1572,13 +1590,16 @@
         <h3 class="sm:col-span-3 font-bold text-slate-800">Daftarkan Petugas Baru</h3>
         ${isian('name', 'Nama lengkap')}<label class="text-xs font-bold text-slate-600">No. KTA (otomatis)<input name="nrp" readonly value="${ktaBerikut('user')}" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal bg-slate-100"></label>${isian('username', 'Username')}${isian('password', 'Password')}
         ${pilih('team', 'Tim', TIM.map(t => [t, 'Tim ' + t]))}
-        <div class="sm:col-span-2 self-end grid grid-cols-2 gap-2">
+        <label class="text-xs font-bold text-slate-600">Satu tim dengan<select name="rekan" onchange="pilihRekan(this)" class="mt-1 w-full border rounded-xl px-3 py-2 text-sm font-normal">
+          <option value="">Tidak dikaitkan</option>${state.users.filter(u => u.role === 'user').map(u => `<option value="${u.id}" ${timPenuh(u.team) ? 'disabled' : ''}>${amanTeks(u.name)} (${u.team ? 'Tim ' + amanTeks(u.team) + (timPenuh(u.team) ? ', penuh' : '') : 'belum ada tim'})</option>`).join('')}
+        </select></label>
+        <div class="sm:col-span-3 grid grid-cols-2 gap-2">
           <button value="data" class="border-2 border-emerald-600 text-emerald-700 rounded-xl py-2 text-sm font-bold">Simpan data saja</button>
           <button value="wajah" class="grad rounded-xl py-2 text-sm font-bold">Simpan & rekam wajah</button>
         </div>
       </form>
       <div class="bg-white rounded-2xl overflow-x-auto">
-        <p class="p-4 font-bold text-slate-800">Kehadiran tanggal ${new Date().toLocaleDateString('id-ID', { dateStyle: 'long' })}</p>
+        <p class="p-4 font-bold text-slate-800">Kehadiran ${lencanaHari(tgl)} ${new Date().toLocaleDateString('id-ID', { dateStyle: 'long' })}</p>
         <table class="w-full text-left text-sm"><thead class="bg-slate-50"><tr><th class="p-3">No. KTA</th><th class="p-3">Nama</th><th class="p-3">Tim</th><th class="p-3">Jam masuk</th><th class="p-3">Status</th><th class="p-3">Data wajah</th></tr></thead><tbody>${baris}</tbody></table>
       </div>`;
     }
@@ -1712,6 +1733,12 @@
       closeFullscreenCamera();
       return d ? JSON.stringify(Array.from(d)) : '';
     }
+    // Rekan yang sudah punya tim menentukan tim anggota baru
+    function pilihRekan(pilihan) {
+      const rekan = state.users.find(u => String(u.id) === pilihan.value);
+      if (rekan && TIM.includes(rekan.team)) pilihan.form.elements.team.value = rekan.team;
+    }
+
     // Data disimpan lebih dulu; bila perekaman wajah batal atau gagal, data tidak hilang
     let sedangDaftar = false;
     async function daftarPetugas(e) {
@@ -1721,7 +1748,13 @@
       const f = Object.fromEntries(new FormData(e.target));
       if (state.users.some(u => u.username.toLowerCase() === f.username.toLowerCase()))
         return showToast('Username sudah terdaftar.', 'warning');
+      const rekan = state.users.find(u => String(u.id) === f.rekan);
+      delete f.rekan;
+      if (rekan && TIM.includes(rekan.team)) f.team = rekan.team;
       if (timPenuh(f.team)) return showToast(`Tim ${f.team} sudah berisi ${ISI_TIM} nama. Pilih tim lain.`, 'warning');
+      // Rekan yang pindah tim butuh tempat untuk dua orang
+      if (rekan && rekan.team !== f.team && anggotaTim(f.team).length > ISI_TIM - 2)
+        return showToast(`Tim ${f.team} tidak cukup untuk dua orang. Pilih tim lain.`, 'warning');
       const baru = { ...f, id: Date.now(), role: 'user', status: 'Aktif', isOnSchedule: true };
       sedangDaftar = true;
       const tersimpan = await kirim('addUserToSheet', baru);
@@ -1729,6 +1762,8 @@
       if (!tersimpan) return;
       state.users.push(baru);
       showToast('Data ' + amanTeks(baru.name) + ' tersimpan.');
+      if (rekan && rekan.team !== f.team && await kirim('updateSchedule', { id: rekan.id, isOnSchedule: rekan.isOnSchedule, team: f.team }))
+        rekan.team = f.team;
       navigateTo('daftar');
       if (rekam) await rekamUlang(baru.id);
     }
@@ -1744,6 +1779,9 @@
     const halamanAwal = role => role === 'admin' ? 'dashboard' : role === 'operator' ? 'laporan' : 'absensi';
     let tglPilih = '', blnPilih = '';
     const hariIni = () => new Date().toLocaleDateString('sv-SE');
+    const namaHari = t => { const d = new Date(String(t) + 'T00:00'); return isNaN(d) ? '-' : d.toLocaleDateString('id-ID', { weekday: 'long' }); };
+    const lencana = nama => nama === '-' ? '-' : `<span class="hari">${nama}</span>`;
+    const lencanaHari = t => lencana(namaHari(t));
     const tabel = (kepala, baris) => `<div class="bg-white rounded-2xl overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-slate-50"><tr>${kepala.map(k => `<th class="p-3">${k}</th>`).join('')}</tr></thead><tbody>${baris.map(b => `<tr class="border-t">${b.map(x => `<td class="p-3">${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 
     const saring = { siapa: '', periode: 'hari' };
@@ -1764,13 +1802,13 @@
       const total = anggota.reduce((t, u) => { const [h, x] = hari(logs(u)); return [t[0] + h, t[1] + x]; }, [0, 0]);
       let kepala, baris;
       if (harian) {
-        kepala = ['No. KTA', 'Nama', 'Jam masuk', 'Status'];
-        baris = anggota.map(u => [u.nrp, u.name, ...ringkas(logs(u))]);
+        kepala = ['Hari', 'No. KTA', 'Nama', 'Jam masuk', 'Status'];
+        baris = anggota.map(u => [namaHari(waktu), u.nrp, u.name, ...ringkas(logs(u))]);
       } else if (saring.siapa) {
         // Satu anggota sebulan: rincian per tanggal
-        kepala = ['Tanggal', 'Nama', 'Jam masuk', 'Status'];
+        kepala = ['Hari', 'Tanggal', 'Nama', 'Jam masuk', 'Status'];
         baris = anggota.flatMap(u => [...new Set(logs(u).map(l => l.date))].sort()
-          .map(t => [t, u.name, ...ringkas(logs(u).filter(l => l.date === t))]));
+          .map(t => [namaHari(t), t, u.name, ...ringkas(logs(u).filter(l => l.date === t))]));
       } else {
         kepala = ['No. KTA', 'Nama', 'Hari hadir', 'Hari ditolak'];
         baris = anggota.map(u => [u.nrp, u.name, ...hari(logs(u))]);
@@ -1791,7 +1829,7 @@
           <div class="flex gap-2"><button onclick="unduhKehadiran()" class="flex-1 rounded-xl px-3 py-2.5 bg-slate-100 text-slate-700">Unduh CSV</button>${state.currentUser.role !== 'user' ? `<button onclick="bukaCetak('${waktu.slice(0, 7)}')" class="grad flex-1 rounded-xl px-3 py-2.5 text-white">Print Preview</button>` : ''}</div>
         </div>
         <div class="grid grid-cols-2 gap-3 mb-3">${kotak(total[0], harian ? 'Hadir' : 'Total hari hadir', '#16a34a')}${kotak(total[1], harian ? 'Ditolak' : 'Total hari ditolak', '#dc2626')}</div>`
-        + (baris.length ? tabel(kepala, baris.map(b => b.map(aman))) : '<p class="bg-white rounded-2xl p-4 text-sm text-slate-500">Belum ada data pada periode ini.</p>');
+        + (baris.length ? tabel(kepala, baris.map(b => b.map((x, i) => kepala[i] === 'Hari' ? lencana(x) : aman(x)))) : '<p class="bg-white rounded-2xl p-4 text-sm text-slate-500">Belum ada data pada periode ini.</p>');
     }
     function unduhCSV(nama, isi) {
       const csv = isi.map(b => b.map(x => `"${String(x).replace(/"/g, '""').replace(/^[=+@-]/, "'$&")}"`).join(',')).join('\n');
