@@ -149,6 +149,7 @@ function getInitialData(username, password) {
         if (me.role !== 'admin' && u.id !== me.id) delete u.face;
         // Foto dikirim ke Admin (untuk cetak kartu) dan pemiliknya
         if (me.role !== 'admin' && u.id !== me.id) delete u.photo;
+        if (me.role !== 'admin' && u.id !== me.id) delete u.fotoRekam;
         return u;
       }),
       posts: sheetToObjects(SHEET_POSTS),
@@ -333,9 +334,16 @@ function saveFace(username, password, data) {
     kunci.waitLock(20000);
     cekAkun(username, password, 'admin');
     cekWajahGanda(sheetToObjects(SHEET_USERS), data.face, data.id);
-    tulisKolom(data.id, { face: data.face });
+    const nilai = { face: data.face };
+    // Foto rekam awal disimpan sekali; rekam ulang tidak menggantinya
+    const akun = sheetToObjects(SHEET_USERS).find(u => String(u.id) === String(data.id));
+    let fotoRekam = akun && akun.fotoRekam;
+    const foto = String(data.foto || '');
+    if (!fotoRekam && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(foto) && foto.length < 45000)
+      fotoRekam = nilai.fotoRekam = foto;
+    tulisKolom(data.id, nilai);
     SpreadsheetApp.flush();
-    return { ok: true };
+    return { ok: true, fotoRekam: fotoRekam || '' };
   } catch (err) {
     return { ok: false, message: err.toString() };
   } finally {
