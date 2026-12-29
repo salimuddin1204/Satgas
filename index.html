@@ -778,7 +778,7 @@
       const hadir = new Set(state.logs.filter(l => l.status === 'HADIR' && String(l.date).startsWith(bulan))
         .map(l => `${l.nrp}|${Number(String(l.date).slice(8, 10))}|${shiftDari(l.time)}`));
       // Anggota tanpa tim mengisi baris kosong Tim 1, 2, 3 (hanya di lembar absen)
-      const sisa = state.users.filter(u => u.role === 'user' && !TIM.includes(u.team));
+      const sisa = state.users.filter(u => u.role === 'user' && !TIM.includes(timUser(u)));
       const kelompok = TIM.map((t, i) => {
         const anggota = [...anggotaTim(t)];
         while (anggota.length < ISI_TIM) anggota.push(sisa.shift() || null);
@@ -1495,10 +1495,25 @@
     // Warna latar nama: satu warna untuk satu orang
     const WARNA_NAMA = ['#1d4ed8', '#15803d', '#b91c1c', '#a16207', '#7e22ce', '#0f766e', '#be185d', '#c2410c', '#334155', '#4d7c0f'];
     const amanTeks = t => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-    const anggotaTim = t => state.users.filter(u => u.role === 'user' && u.team === t);
-    function chipNama(u, pendek) {
+    // Warna cerah per tim: A biru, B kuning, C hijau; Minggu merah
+    const WARNA_TIM = { A: '#7dd3fc', B: '#fde047', C: '#86efac' };
+    const warnaHari = i => i < 6 ? WARNA_TIM[TIM[i % 3]] : '#fca5a5';
+    // Tim anggota: bila memakai "Pilih hari sendiri", tim dikenali dari harinya
+    function timUser(u) {
+      const h = hariTugas(u);
+      if (!h.length) return u.team || '';
+      return TIM.find((t, i) => h.every(d => d === i + 1 || d === i + 4)) || '';
+    }
+    // Inisial: "Teuku Anwar" = TA, nama satu kata "Rahmad" = RA
+    function inisial(nama) {
+      const kata = String(nama).split(',')[0].trim().split(/\s+/);
+      return (kata.length > 1 ? kata[0][0] + kata[1][0] : kata[0].slice(0, 2)).toUpperCase();
+    }
+    const anggotaTim = t => state.users.filter(u => u.role === 'user' && timUser(u) === t);
+    // pendek: di HP hanya inisial; lengkap: di layar lebar pakai nama penuh
+    function chipNama(u, pendek, lengkap) {
       const urut = state.users.filter(x => x.role === 'user').sort((a, b) => String(a.nrp).localeCompare(String(b.nrp))).findIndex(x => x.id === u.id);
-      return `<span class="block rounded-md px-1.5 py-0.5 font-bold text-white truncate ${pendek ? 'text-[9px]' : 'text-xs'}" style="background:${WARNA_NAMA[Math.max(urut, 0) % WARNA_NAMA.length]}">${amanTeks(pendek ? String(u.name).split(' ')[0] : u.name)}</span>`;
+      return `<span class="block rounded-md px-1.5 py-0.5 font-bold text-white truncate ${pendek ? 'text-[9px]' : 'text-xs'}" style="background:${WARNA_NAMA[Math.max(urut, 0) % WARNA_NAMA.length]}">${pendek ? `<span class="md:hidden">${amanTeks(inisial(u.name))}</span><span class="hidden md:inline">${amanTeks(lengkap ? u.name : String(u.name).split(' ')[0])}</span>` : amanTeks(u.name) + ` <span class="md:hidden">(${amanTeks(inisial(u.name))})</span>`}</span>`;
     }
     const timPenuh = (t, id) => !!t && anggotaTim(t).filter(u => u.id !== id).length >= ISI_TIM;
     let geserBulan = 0;
@@ -1529,7 +1544,7 @@
             <option value="tim">Ikut tim (bergiliran)</option><option value="hari" ${pilihan.length ? 'selected' : ''}>Pilih hari sendiri</option></select></label>
           <label class="block" id="isi-tim" ${pilihan.length ? 'hidden' : ''}>Tim<select name="team" class="${kelas}"><option value="">Belum ada tim</option>${TIM.map(t => {
             const isi = anggotaTim(t).filter(x => x.id !== u.id).map(x => amanTeks(x.name)).join(', ');
-            return `<option value="${t}" ${u.team === t ? 'selected' : ''} ${timPenuh(t, u.id) ? 'disabled' : ''}>Tim ${t}: ${isi || 'masih kosong'}${timPenuh(t, u.id) ? ' (penuh)' : ''}</option>`;
+            return `<option value="${t}" ${timUser(u) === t ? 'selected' : ''} ${timPenuh(t, u.id) ? 'disabled' : ''}>Tim ${t}: ${isi || 'masih kosong'}${timPenuh(t, u.id) ? ' (penuh)' : ''}</option>`;
           }).join('')}</select></label>
           <fieldset id="isi-hari" ${pilihan.length ? '' : 'hidden'}><legend class="mb-1">Hari tugas</legend><div class="grid grid-cols-2 gap-2">${HARI.map((h, i) => `<label class="flex items-center gap-2 border rounded-xl px-3 py-2"><input type="checkbox" name="hari" value="${(i + 1) % 7}" ${pilihan.includes((i + 1) % 7) ? 'checked' : ''}> ${h}</label>`).join('')}</div></fieldset>
           <label class="block">Status<select name="aktif" class="${kelas}"><option value="ya">Aktif</option><option value="tidak" ${u.isOnSchedule ? '' : 'selected'}>Diliburkan</option></select></label>
@@ -1580,11 +1595,13 @@
           <h3 class="font-bold text-slate-800">${awal.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}</h3>
           <div class="flex gap-2">${tombol(-1, 'Sebelumnya')}${tombol(0, 'Bulan ini')}${tombol(1, 'Berikutnya')}</div>
         </div>
-        <div class="grid gap-2 sm:grid-cols-3 mb-3">${TIM.map(t => `<div class="rounded-xl border border-slate-200 p-3 space-y-1"><p class="text-xs font-bold text-slate-800">Tim ${t}</p>${anggotaTim(t).map(u => chipNama(u)).join('') || '<p class="text-xs text-slate-500">Belum ada anggota</p>'}</div>`).join('')}</div>
+        <div class="grid gap-2 sm:grid-cols-3 mb-3">${TIM.map(t => `<div class="rounded-xl border border-slate-200 overflow-hidden"><p class="text-xs font-bold text-slate-900 px-3 py-2" style="background:${WARNA_TIM[t]}">Tim ${t}</p><div class="p-2 space-y-1">${anggotaTim(t).map(u => chipNama(u)).join('') || '<p class="text-xs text-slate-500">Belum ada anggota</p>'}</div></div>`).join('')}</div>
         <p class="text-xs font-bold text-slate-800 mb-1">Pola mingguan</p>
-        <div class="flex flex-wrap gap-1.5 mb-3">${HARI.map((h, i) => `<span class="rounded-lg border border-slate-200 px-2 py-1 text-xs ${i < 6 ? 'text-slate-800' : 'text-red-600 font-bold'}">${h}: <b>${i < 6 ? 'Tim ' + TIM[i % 3] : 'Libur'}</b></span>`).join('')}</div>
+        <div class="grid grid-cols-4 md:grid-cols-7 gap-1 mb-3">${HARI.map((h, i) => `<div class="rounded-lg border border-slate-200 overflow-hidden min-w-0 text-center">
+          <p class="text-[11px] font-bold text-slate-900 px-1 py-1" style="background:${warnaHari(i)}">${h}<br>${i < 6 ? 'Tim ' + TIM[i % 3] : 'Libur'}</p>
+          <div class="p-1 space-y-0.5">${state.users.filter(u => u.role === 'user' && terjadwal(u, new Date(2026, 0, 5 + i))).map(u => chipNama(u, true, true)).join('') || '<p class="text-[10px] text-slate-500">-</p>'}</div></div>`).join('')}</div>
         ${saya ? '<p class="text-xs mb-2">Tanggal terang adalah jadwal Anda.</p>' : ''}
-        <div class="grid grid-cols-7 gap-1 text-center text-xs font-bold text-slate-500 mb-1">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map(x => `<span>${x}</span>`).join('')}</div>
+        <div class="grid grid-cols-7 gap-1 text-center text-xs font-bold text-slate-900 mb-1">${['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].map((x, i) => `<span class="rounded-md py-1.5" style="background:${warnaHari(i)}">${x}</span>`).join('')}</div>
         <div class="grid grid-cols-7 gap-1">${sel}</div>
       </div>`;
     }
