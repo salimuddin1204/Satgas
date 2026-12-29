@@ -16,8 +16,21 @@
 const SPREADSHEET_ID = '1WQv-B6bls_Fkm6W3jy6zcMNnE5Bwo3AV3DXAdEcQbpA';
 
 /** Membuka Spreadsheet database berdasarkan ID */
+let dbCache;
 function getDb() {
-  return SpreadsheetApp.openById(SPREADSHEET_ID);
+  return dbCache || (dbCache = SpreadsheetApp.openById(SPREADSHEET_ID));
+}
+
+/** Token sesi: pengganti password yang disimpan di HP. Otomatis batal bila password diganti. */
+function tokenAkun(u) {
+  const prop = PropertiesService.getScriptProperties();
+  let rahasia = prop.getProperty('RAHASIA_SESI');
+  if (!rahasia) {
+    rahasia = Utilities.getUuid();
+    prop.setProperty('RAHASIA_SESI', rahasia);
+  }
+  const tanda = Utilities.computeHmacSha256Signature(String(u.username).toLowerCase() + '|' + String(u.password), rahasia);
+  return 'tkn:' + Utilities.base64Encode(tanda);
 }
 
 const SHEET_USERS = 'Users';
@@ -125,8 +138,11 @@ function tambahBaris(sheetName, obj) {
 function getInitialData(username, password) {
   try {
     const me = cekAkun(username, password);
+    const akun = sheetToObjects(SHEET_USERS).find(x => x.id === me.id);
     return {
       ok: true,
+      meId: me.id,
+      token: tokenAkun(akun),
       // Password tidak pernah dikirim ke browser
       users: sheetToObjects(SHEET_USERS).map(u => {
         delete u.password;
@@ -159,7 +175,7 @@ function loginUser(username, password) {
     const users = sheetToObjects(SHEET_USERS);
     const u = users.find(x =>
       String(x.username).toLowerCase() === String(username).toLowerCase() &&
-      String(x.password) === String(password)
+      (String(x.password) === String(password) || tokenAkun(x) === String(password))
     );
     if (!u) return { ok: false, message: 'Username atau Password salah!' };
     u.isOnSchedule = (u.isOnSchedule === true || String(u.isOnSchedule).toUpperCase() === 'TRUE');
@@ -197,8 +213,10 @@ function addUserToSheet(username, password, user) {
     if (users.some(u => String(u.username).toLowerCase() === String(user.username).toLowerCase()))
       throw new Error('Username sudah terdaftar');
     user.nrp = ktaBerikut(users, user.role);
-    tambahBaris(SHEET_USERS, user);
-    return { ok: true, nrp: user.nrp };
+    const baris = Object.assign({}, user);
+    ['name', 'username', 'password'].forEach(k => baris[k] = "'" + String(baris[k] || '').trim());
+    tambahBaris(SHEET_USERS, baris);
+    return { ok: true, nrp: user.nrp, id: idAkun(String(user.username).trim()) };
   } catch (err) {
     return { ok: false, message: err.toString() };
   } finally {
