@@ -500,11 +500,55 @@ function daftarLaporan(username, password) {
 }
 
 /** Pintu API untuk halaman yang di-hosting di luar Apps Script (agar kamera bisa dipakai) */
+/** Cari baris Logs berdasarkan No. KTA, tanggal, dan jam */
+function cariBarisLog_(k) {
+  const i = sheetToObjects(SHEET_LOGS).findIndex(l => String(l.nrp) === String(k.nrp) && l.date === k.date && l.time === k.time);
+  if (i < 0) throw new Error('Data tidak ditemukan');
+  return i + 2;
+}
+
+/** Ubah atau hapus catatan absensi (khusus Admin). data kosong = hapus */
+function ubahBarisLog(username, password, kunciData, baru) {
+  const kunci = LockService.getScriptLock();
+  try {
+    kunci.waitLock(20000);
+    cekAkun(username, password, 'admin');
+    const sheet = getDb().getSheetByName(SHEET_LOGS);
+    const baris = cariBarisLog_(kunciData);
+    if (!baru) {
+      sheet.deleteRow(baris);
+    } else {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(baru.date) || !/^\d{2}:\d{2}:\d{2}$/.test(baru.time) ||
+          ['HADIR', 'PULANG', 'DITOLAK'].indexOf(baru.status) < 0) throw new Error('Isian tidak valid');
+      const judul = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+      ['date', 'time', 'status', 'note'].forEach(n => {
+        const kolom = judul.indexOf(n);
+        // Awalan ' agar disimpan sebagai teks
+        if (kolom >= 0) sheet.getRange(baris, kolom + 1).setValue("'" + String(baru[n] || ''));
+      });
+    }
+    SpreadsheetApp.flush();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, message: err.toString() };
+  } finally {
+    kunci.releaseLock();
+  }
+}
+
+function updateLog(username, password, data) {
+  return ubahBarisLog(username, password, data.kunci, data.baru);
+}
+
+function deleteLog(username, password, data) {
+  return ubahBarisLog(username, password, data, null);
+}
+
 function doPost(e) {
   let hasil;
   try {
     const req = JSON.parse(e.postData.contents);
-    const api = { loginUser, getInitialData, saveAttendanceLog, addUserToSheet, deleteUserFromSheet, saveFace, savePos, updateSchedule, updateProfile, updatePhoto, updateMember, saveMemberPhoto, simpanLaporan, daftarLaporan };
+    const api = { loginUser, getInitialData, saveAttendanceLog, addUserToSheet, deleteUserFromSheet, saveFace, savePos, updateSchedule, updateProfile, updatePhoto, updateMember, saveMemberPhoto, simpanLaporan, daftarLaporan, updateLog, deleteLog };
     if (!Object.prototype.hasOwnProperty.call(api, req.fn)) throw new Error('Perintah tidak dikenal');
     hasil = api[req.fn].apply(null, req.args);
   } catch (err) {
