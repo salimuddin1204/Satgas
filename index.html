@@ -1381,7 +1381,7 @@
             <div class="flex flex-wrap items-center gap-2">
               <input type="month" aria-label="Bulan laporan" value="${bulanLaporan()}" onchange="blnPilih=this.value;navigateTo('laporan')" class="border rounded-xl px-3 py-2 text-xs">
               ${petugas ? '' : '<button onclick="simpanKeDrive()" class="grad px-4 py-2 text-xs font-bold rounded-xl">Simpan ke Drive</button><button onclick="bukaCetak(bulanLaporan())" class="border px-4 py-2 text-xs font-bold rounded-xl">Lihat laporan</button>'}
-              <button onclick="unduhLaporan()" class="border px-4 py-2 text-xs font-bold rounded-xl">Unduh Excel</button>
+              ${petugas ? '' : `<button onclick="unduhLaporan()" class="border px-4 py-2 text-xs font-bold rounded-xl">Unduh Excel</button>`}
             </div>
           </div>
           ${petugas ? '' : `<div class="p-5 border-b border-slate-100">
@@ -2051,7 +2051,7 @@
           <label>Anggota<select onchange="saring.siapa=this.value;navigateTo('kehadiran')" class="${gaya}">${opsi('', 'Semua anggota', saring.siapa)}${state.users.filter(u => u.role === 'user' && sudahAbsen(u)).map(u => opsi(u.nrp, u.name, saring.siapa)).join('')}</select></label>
           <label>Periode<select onchange="saring.periode=this.value;navigateTo('kehadiran')" class="${gaya}">${opsi('hari', 'Per hari', saring.periode)}${opsi('bulan', 'Per bulan', saring.periode)}</select></label>
           <label>${harian ? 'Tanggal' : 'Bulan'}<input type="${harian ? 'date' : 'month'}" value="${waktu}" onchange="${harian ? 'tglPilih' : 'blnPilih'}=this.value;navigateTo('kehadiran')" class="${gaya}"></label>
-          <div class="flex gap-2"><button onclick="unduhKehadiran()" class="flex-1 rounded-xl px-3 py-2.5 bg-slate-100 text-slate-700">Unduh Excel</button>${state.currentUser.role !== 'user' ? `<button onclick="bukaCetak('${waktu.slice(0, 7)}')" class="grad flex-1 rounded-xl px-3 py-2.5 text-white">Print Preview</button>` : ''}</div>
+          <div class="flex gap-2">${state.currentUser.role === 'user' ? '' : `<button onclick="unduhKehadiran()" class="flex-1 rounded-xl px-3 py-2.5 bg-slate-100 text-slate-700">Unduh Excel</button>`}${state.currentUser.role !== 'user' ? `<button onclick="bukaCetak('${waktu.slice(0, 7)}')" class="grad flex-1 rounded-xl px-3 py-2.5 text-white">Print Preview</button>` : ''}</div>
         </div>
         <div class="grid grid-cols-2 gap-3 mb-3">${kotak(total[0], harian ? 'Hadir' : 'Total hari hadir', '#16a34a')}${kotak(total[1], harian ? 'Ditolak' : 'Total hari ditolak', '#dc2626')}</div>`
         + (baris.length ? tabel(adalahAdmin() ? [...kepala, 'Aksi'] : kepala, baris.map((b, n) => {
