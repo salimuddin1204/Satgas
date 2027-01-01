@@ -164,12 +164,25 @@
     #cetak-kertas table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
     #cetak-kertas th,#cetak-kertas td{border:1px solid #000;padding:3px 0;text-align:center;height:24px;overflow:hidden}
     #cetak-kertas .nama{text-align:left;padding-left:8px;font-weight:700}
+    /* Tampilan kartu di layar: hanya kartu, satu sisi per halaman */
+    #cetak.lihat-kartu{background:#0a1a44}
+    #cetak-kertas.mode-kartu{background:transparent;padding:0}
+    #kartu-nav{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;padding:4px 8px 24px;color:#fff;font:700 13px Inter,sans-serif}
+    #kartu-nav[hidden]{display:none}
+    #kartu-nav button{border-radius:10px;padding:10px 18px;background:#fff;color:#0f172a}
+    #kartu-nav button:disabled{opacity:.4;cursor:not-allowed}
+    #kartu-info{min-width:130px;text-align:center}
+    @media screen{
+      #cetak-kertas.mode-kartu .kartu-pasang{display:contents}
+      #cetak-kertas.mode-kartu .kartu{border:0;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+      #cetak-kertas.mode-kartu .kartu:not(.tampil){display:none}
+    }
     @media print{
       @page{size:A4 landscape;margin:8mm}
       body.mode-cetak{background:#fff!important;height:auto!important;overflow:visible!important}
       body.mode-cetak>:not(#cetak){display:none!important}
       #cetak{position:static;overflow:visible;background:#fff}
-      #cetak-alat{display:none}
+      #cetak-alat,#kartu-nav{display:none!important}
       #cetak-kertas{margin:0;padding:0;zoom:.97!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       body.mode-cetak #cetak-kertas.mode-kartu{display:block;zoom:1!important;width:54mm;max-width:none;margin:0;padding:0;background:#fff}
       #cetak-kertas.mode-kartu .kartu-pasang{display:block;break-inside:auto;page-break-inside:auto}
@@ -222,6 +235,11 @@
       <button onclick="window.print()">Cetak / Simpan PDF</button>
     </div>
     <div id="cetak-kertas"></div>
+    <div id="kartu-nav" hidden>
+      <button type="button" id="kartu-prev" onclick="geserKartu(-1)">← Back</button>
+      <span id="kartu-info" aria-live="polite"></span>
+      <button type="button" id="kartu-next" onclick="geserKartu(1)">Next →</button>
+    </div>
   </div>
   <div id="muat" role="status"><div><i></i><p id="muat-teks">Memproses…</p></div></div>
   <div id="gerbang-instal" role="dialog" aria-modal="true" aria-labelledby="instal-judul">
@@ -245,7 +263,7 @@
         <div role="img" aria-label="Logo Satgas UNIGHA" class="logo-satgas w-44 h-48 mx-auto bg-white rounded-3xl shadow-lg mb-4 relative z-10" style="background-size:92%"></div>
         <h1 class="text-xl font-extrabold text-white tracking-tight">SATGAS</h1>
         <p class="text-white text-sm font-semibold mt-1">Sistem Absensi Terpadu Petugas</p>
-        <p class="text-emerald-200 text-sm font-medium mt-1">Universitas Jabal Ghafur</p>
+        <p class="text-emerald-200 text-sm font-medium mt-1">Universitas Jabal Ghafur (UNIGHA)</p>
       </div>
 
       <div class="p-8">
@@ -858,6 +876,8 @@
     function bukaCetak(bulan) {
       document.getElementById('cetak-label-bulan').hidden = false;
       document.getElementById('cetak-kertas').classList.remove('mode-kartu');
+      document.getElementById('cetak').classList.remove('lihat-kartu');
+      document.getElementById('kartu-nav').hidden = true;
       gayaKertasKartu(false);
       document.getElementById('cetak-bulan').value = bulan;
       isiCetak(bulan);
@@ -1839,9 +1859,9 @@
             <li>Kartu tanda pengenal ini wajib dipakai selama berada di lingkungan kampus Unigha.</li>
             <li>Kartu berlaku selama yang bersangkutan bertugas sebagai Security Unigha.</li>
             <li>Penyalahgunaan kartu ini akan ditindak sesuai peraturan keamanan kampus Unigha.</li>
-            <li>Bila menemukan kartu ini harap kembalikan ke Pos Keamanan Universitas Jabal Ghafur, Sigli.</li>
+            <li>Bila menemukan kartu ini harap kembalikan ke Pos Keamanan Universitas Jabal Ghafur (Unigha), Sigli.</li>
           </ol>
-          <p class="alamat">UNIVERSITAS JABAL GHAFUR<br>UNIGHA - SIGLI</p>
+          <p class="alamat">UNIVERSITAS JABAL GHAFUR<br>(UNIGHA) - SIGLI</p>
         </div>
       </div>`;
     }
@@ -1853,13 +1873,28 @@
       document.getElementById('cetak-label-bulan').hidden = true;
       kertas.classList.add('mode-kartu');
       kertas.innerHTML = daftar.map(kartuHTML).join('');
-      kertas.style.zoom = Math.min(1.6, (innerWidth - 56) / 204);
+      // Ukuran pas layar: satu kartu (204 x 324 px) di antara tombol atas dan bawah
+      kertas.style.zoom = Math.max(0.5, Math.min(2.2, (innerWidth - 32) / 204, (innerHeight - 170) / 324));
       gayaKertasKartu(true);
+      document.getElementById('cetak').classList.add('lihat-kartu');
+      document.getElementById('kartu-nav').hidden = false;
       document.getElementById('cetak').classList.remove('hidden');
       document.body.classList.add('mode-cetak');
+      sisiKartu = 0;
+      geserKartu(0);
       pasangPenjaga();
-      // Dialog cetak dibuka setelah foto selesai dimuat
-      Promise.all([...kertas.querySelectorAll('img')].map(i => i.decode().catch(() => {}))).then(() => setTimeout(() => window.print(), 400));
+    }
+    // Halaman tampilan: depan lalu belakang, berurutan untuk tiap anggota
+    let sisiKartu = 0;
+    function geserKartu(n) {
+      const sisi = [...document.querySelectorAll('#cetak-kertas .kartu')];
+      sisiKartu = Math.min(sisi.length - 1, Math.max(0, sisiKartu + n));
+      sisi.forEach((el, i) => el.classList.toggle('tampil', i === sisiKartu));
+      const banyak = sisi.length / 2;
+      document.getElementById('kartu-info').textContent = (sisiKartu % 2 ? 'Belakang' : 'Depan')
+        + (banyak > 1 ? ` · ${Math.floor(sisiKartu / 2) + 1} dari ${banyak}` : '');
+      document.getElementById('kartu-prev').disabled = sisiKartu === 0;
+      document.getElementById('kartu-next').disabled = sisiKartu === sisi.length - 1;
     }
     // Ukuran halaman cetak = ukuran kartu: halaman 1 depan, halaman 2 belakang
     function gayaKertasKartu(aktif) {
@@ -1876,7 +1911,7 @@
             <p class="text-xs font-bold ${fotoSah(u.photo) ? 'text-green-700' : 'text-red-600'}">${fotoSah(u.photo) ? 'Foto tersedia' : 'Belum ada foto'}</p></div>
           <div class="flex gap-2 shrink-0">${admin ? `<button onclick="ubahAnggota(${u.id})" class="border rounded-xl px-3 py-3 text-xs font-bold">Ubah data</button>` : `<button onclick="navigateTo('profil')" class="border rounded-xl px-3 py-3 text-xs font-bold">Ganti foto</button>`}
             <button onclick="bukaKartu(${u.id})" class="grad rounded-xl px-4 py-3 text-xs font-bold">Lihat kartu</button></div></li>`).join('');
-      return `${admin ? '<button onclick="bukaKartu()" class="grad w-full sm:w-auto rounded-xl px-5 py-3 mb-3 text-sm font-bold">Cetak semua kartu</button>' : ''}
+      return `${admin ? '<button onclick="bukaKartu()" class="grad w-full sm:w-auto rounded-xl px-5 py-3 mb-3 text-sm font-bold">Lihat & cetak semua kartu</button>' : ''}
         <ul class="grid gap-3 xl:grid-cols-2">${baris || '<li class="text-sm text-slate-500">Belum ada anggota.</li>'}</ul>`;
     }
 
