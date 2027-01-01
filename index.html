@@ -84,6 +84,20 @@
     @media (prefers-reduced-motion:reduce){#login-view,#app-view{animation:none}}
     #app-view header{border-bottom:4px solid #1e3a8a}
     #bottom-nav,#beranda{display:none}
+    .pandu{background:#fff;color:#0f172a;border-radius:16px;text-align:left;--w:#b45309;--l:#fffbeb}
+    .pandu[data-status="pas"]{--w:#15803d;--l:#f0fdf4}
+    .pandu[data-status="luar"]{--w:#b91c1c;--l:#fef2f2}
+    .pandu-gps{display:flex;gap:12px;align-items:center;padding:12px;background:var(--l);border:2px solid var(--w);border-radius:14px}
+    .pandu-arah{flex:none;width:54px;height:54px;border-radius:50%;background:var(--w);color:#fff;display:flex;align-items:center;justify-content:center;font:700 26px/1 Inter,sans-serif}
+    .pandu-arah b{display:block;transition:transform .3s}
+    .pandu-judul{font-weight:800;font-size:14px;color:var(--w)}
+    .pandu-teks{font-size:12px;color:#334155;line-height:1.45}
+    .jam{width:100%;border-collapse:collapse;margin-top:10px;font-size:12px}
+    .jam th,.jam td{border:1px solid #e2e8f0;padding:6px;text-align:center;vertical-align:top;width:40%}
+    .jam th:first-child{width:20%}
+    .jam thead th{background:#f1f5f9}
+    .jam small{display:block;font-size:11px;font-weight:700}
+    .tombol-absen:disabled{opacity:.45;cursor:not-allowed}
     @media (max-width:1023px){
       #beranda{display:block}
       #bottom-nav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:25;background:#fff;box-shadow:0 -4px 20px rgba(0,0,0,.2);border-radius:22px 22px 0 0;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
@@ -189,11 +203,11 @@
       #bottom-nav button.aktif{color:#1e3a8a!important}
       #bottom-nav .tengah span{color:#fff;border-color:#fff}
       .hanya-desktop{display:none!important}
-      #main-content table,#main-content tbody,#main-content tr{display:block;width:100%}
-      #main-content thead{display:none}
-      #main-content tbody tr{border:1px solid #e2e8f0;border-radius:14px;background:#fff;margin-bottom:10px;padding:8px 0}
-      #main-content td{display:flex;justify-content:space-between;align-items:center;gap:12px;white-space:normal!important;padding:5px 14px!important;text-align:right}
-      #main-content td::before{content:attr(data-label);color:#94a3b8;font:600 11px Inter,sans-serif;text-align:left}
+      #main-content table:not(.jam),#main-content table:not(.jam) tbody,#main-content table:not(.jam) tr{display:block;width:100%}
+      #main-content table:not(.jam) thead{display:none}
+      #main-content table:not(.jam) tbody tr{border:1px solid #e2e8f0;border-radius:14px;background:#fff;margin-bottom:10px;padding:8px 0}
+      #main-content table:not(.jam) td{display:flex;justify-content:space-between;align-items:center;gap:12px;white-space:normal!important;padding:5px 14px!important;text-align:right}
+      #main-content table:not(.jam) td::before{content:attr(data-label);color:#94a3b8;font:600 11px Inter,sans-serif;text-align:left}
     }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
@@ -231,7 +245,7 @@
         <div role="img" aria-label="Logo Satgas UNIGHA" class="logo-satgas w-44 h-48 mx-auto bg-white rounded-3xl shadow-lg mb-4 relative z-10" style="background-size:92%"></div>
         <h1 class="text-xl font-extrabold text-white tracking-tight">SATGAS</h1>
         <p class="text-white text-sm font-semibold mt-1">Sistem Absensi Terpadu Petugas</p>
-        <p class="text-emerald-200 text-sm font-medium mt-1">Universitas Jabal Ghafur (UNIGHA)</p>
+        <p class="text-emerald-200 text-sm font-medium mt-1">Universitas Jabal Ghafur</p>
       </div>
 
       <div class="p-8">
@@ -598,7 +612,8 @@
       saring.siapa = '';
       fileDrive = [];
       tutupCetak();
-      Object.assign(state, { currentUser: null, auth: null, pos: null });
+      hentikanPantauGPS();
+      Object.assign(state, { currentUser: null, auth: null, pos: null, akurasi: null, gpsGagal: '', saya: null });
       document.getElementById('login-form').reset();
       document.getElementById('app-view').classList.add('hidden');
       document.getElementById('login-view').classList.remove('hidden');
@@ -716,12 +731,14 @@
       // Beranda HP di halaman awal
       if (pageId === halamanAwal(state.currentUser.role)) main.insertAdjacentHTML('afterbegin', renderBeranda());
       // Di HP tabel tampil sebagai kartu, judul kolom menjadi label
-      main.querySelectorAll('table').forEach(t => {
+      main.querySelectorAll('table:not(.jam)').forEach(t => {
         const judul = [...t.querySelectorAll('thead th')].map(th => th.textContent.trim());
         t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => td.dataset.label = judul[i] || ''));
       });
 
       lucide.createIcons();
+      if (pageId === 'absensi' && state.currentUser.role === 'user') mulaiPantauGPS();
+      else hentikanPantauGPS();
     }
 
     function renderBeranda() {
@@ -733,7 +750,8 @@
       const kartu = petugas ? `
         <div class="flex justify-between text-[11px] text-slate-500"><span>Jadwal hari ini</span><span>${lencanaHari(hariIni())} ${tgl.split(', ').pop()}</span></div>
         <p class="text-center text-xl font-extrabold my-2 ${bolehAbsen(u) ? 'text-slate-800' : 'text-red-600'}">${bolehAbsen(u) ? 'Anda Bertugas' : 'Tidak Bertugas'}${u.team ? ' · Tim ' + aman(u.team) : ''}</p>
-        <button onclick="openFullscreenCamera()" class="grad w-full rounded-xl py-3 text-sm font-bold">Absen Sekarang</button>` : `
+        ${panelAbsen()}
+        <button onclick="openFullscreenCamera()" ${bisaDiLokasi() ? '' : 'disabled'} class="tombol-absen grad w-full rounded-xl py-3 mt-3 text-sm font-bold">Absen Sekarang</button>` : `
         <p class="text-[11px] text-slate-500 mb-2">${lencanaHari(hariIni())} ${tgl.split(', ').pop()}</p>
         ${statistik()}`;
       return `<section id="beranda">
@@ -916,7 +934,7 @@
                         <p class="mt-1">${lencanaHari(hariIni())}</p>
                     </div>
                   </div>
-                  <div class="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center gap-3">
+                  ${u.role === 'user' ? '' : `<div class="p-3.5 rounded-2xl bg-white/10 border border-white/10 flex items-center gap-3">
                     <div class="p-2 rounded-xl ${inRadius ? 'bg-emerald-500/30 text-emerald-300' : 'bg-red-500/30 text-red-300'}">
                       <i data-lucide="map-pin" class="w-5 h-5"></i>
                     </div>
@@ -926,12 +944,14 @@
                         ${state.simulatedDistance.toFixed(1)} Meter (Maks ${post.radius} m)
                       </p>
                     </div>
-                  </div>
+                  </div>`}
                 </div>
 
+                ${u.role === 'user' ? `<div class="mb-4">${panelAbsen()}</div>` : ''}
+
                 <!-- Tombol Buka Kamera Fullscreen -->
-                <button onclick="openFullscreenCamera()"
-                  class="w-full py-4 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-extrabold rounded-2xl shadow-lg shadow-emerald-500/30 transition flex items-center justify-center gap-3 text-base">
+                <button onclick="openFullscreenCamera()" ${bisaDiLokasi() ? '' : 'disabled'}
+                  class="tombol-absen w-full py-4 bg-emerald-500 hover:bg-emerald-400 active:scale-[0.98] text-slate-950 font-extrabold rounded-2xl shadow-lg shadow-emerald-500/30 transition flex items-center justify-center gap-3 text-base">
                   <i data-lucide="camera" class="w-6 h-6"></i>
                   MULAI ABSEN (TENGOK KIRI & KANAN)
                 </button>
@@ -989,13 +1009,7 @@
           const u = state.currentUser;
           if (!u) return selesai(false);
           if (!state.posts.length) return gagal('Data pos di sheet Posts masih kosong.');
-          const rad = x => x * Math.PI / 180;
-          const { latitude: lat, longitude: lng } = p.coords;
-          const jarak = pos => 12742000 * Math.asin(Math.sqrt(Math.sin(rad(lat - pos.lat) / 2) ** 2 + Math.cos(rad(lat)) * Math.cos(rad(pos.lat)) * Math.sin(rad(lng - pos.lng) / 2) ** 2));
-          // Pos terdekat, diukur dari batas radiusnya
-          state.pos = state.posts.reduce((x, y) => jarak(y) - y.radius < jarak(x) - x.radius ? y : x);
-          state.currentCoords = { lat, lng };
-          state.simulatedDistance = jarak(state.pos);
+          terapkanPosisi(p.coords);
           showToast(`Jarak ke pos ${state.simulatedDistance.toFixed(1)} m (akurasi GPS ±${Math.round(p.coords.accuracy)} m)`, 'info');
           if (state.activePage === 'absensi') navigateTo('absensi');
           selesai(true);
@@ -1004,6 +1018,122 @@
       });
     }
     const getRealLocation = ambilGPS;
+
+    // Menghitung pos terdekat, jarak, dan akurasi dari satu pembacaan GPS
+    function terapkanPosisi({ latitude: lat, longitude: lng, accuracy }) {
+      const rad = x => x * Math.PI / 180;
+      const jarak = pos => 12742000 * Math.asin(Math.sqrt(Math.sin(rad(lat - pos.lat) / 2) ** 2 + Math.cos(rad(lat)) * Math.cos(rad(pos.lat)) * Math.sin(rad(lng - pos.lng) / 2) ** 2));
+      // Pos terdekat, diukur dari batas radiusnya
+      state.pos = state.posts.reduce((x, y) => jarak(y) - y.radius < jarak(x) - x.radius ? y : x);
+      state.currentCoords = { lat, lng };
+      state.akurasi = accuracy;
+      state.simulatedDistance = jarak(state.pos);
+      perbaruiPandu();
+    }
+
+    // ===== Panduan titik GPS & jam masuk/keluar (role user) =====
+    let pantauId = null, detakJam = null;
+    const bisaDiLokasi = () => state.currentUser.role !== 'user'
+      || (state.akurasi != null && !!state.pos && state.pos.diatur !== false && state.simulatedDistance <= state.pos.radius);
+
+    // Arah mata angin dari posisi petugas ke pos (0 derajat = utara)
+    function arahKePos(dari, ke) {
+      const rad = x => x * Math.PI / 180;
+      const dLng = rad(ke.lng - dari.lng), a = rad(dari.lat), b = rad(ke.lat);
+      const derajat = (Math.atan2(Math.sin(dLng) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(dLng)) * 180 / Math.PI + 360) % 360;
+      const nama = ['Utara', 'Timur Laut', 'Timur', 'Tenggara', 'Selatan', 'Barat Daya', 'Barat', 'Barat Laut'][Math.round(derajat / 45) % 8];
+      return { derajat, nama };
+    }
+
+    function isiPanduGPS() {
+      const pos = state.pos || state.posts[0];
+      let status = 'cari', ikon = '…', putar = 0, judul = 'Mencari titik GPS…', teks = 'Aktifkan GPS dan izinkan akses lokasi.';
+      if (state.gpsGagal) { ikon = '!'; judul = 'GPS tidak terbaca'; teks = state.gpsGagal; }
+      else if (!pos || pos.diatur === false) { ikon = '!'; judul = 'Titik pos belum diatur'; teks = 'Hubungi Admin.'; }
+      else if (state.akurasi != null) {
+        const jarak = state.simulatedDistance, akurat = `Akurasi GPS ±${Math.round(state.akurasi)} m.`;
+        if (jarak <= pos.radius) {
+          status = 'pas'; ikon = '✓'; judul = 'Titik sudah pas, bisa absen';
+          teks = `Jarak ${jarak.toFixed(1)} m dari ${pos.name} (maks ${pos.radius} m). ${akurat}`;
+        } else {
+          const arah = arahKePos(state.currentCoords, pos);
+          status = 'luar'; ikon = '↑'; putar = arah.derajat; judul = 'Di luar titik, belum bisa absen';
+          teks = `Berjalan ke arah ${arah.nama} sekitar ${Math.ceil(jarak - pos.radius)} m lagi. Jarak sekarang ${jarak.toFixed(1)} m (maks ${pos.radius} m). ${akurat} Panah mengikuti arah peta (atas = Utara).`;
+        }
+        if (state.akurasi > pos.radius) teks += ' Sinyal belum akurat: pakai HP di tempat terbuka.';
+      }
+      return { status, html: `<div class="pandu-arah"><b style="transform:rotate(${putar}deg)">${ikon}</b></div><div><p class="pandu-judul">${judul}</p><p class="pandu-teks">${teks}</p></div>` };
+    }
+
+    function isiJam() {
+      const u = state.currentUser, kini = menitKini(), tugas = bolehAbsen(u);
+      const tanda = (teks, warna) => `<small style="color:${warna}">${teks}</small>`;
+      const sel = (log, dari, sampai, bisa) => {
+        const ket = log ? tanda('✓ Tercatat ' + String(log.time).slice(0, 5), '#15803d')
+          : !tugas ? tanda('Bukan jadwal', '#64748b')
+          : !bisa ? tanda('Tidak absen masuk', '#b91c1c')
+          : kini < dari ? tanda('Belum dibuka', '#64748b')
+          : kini <= sampai ? tanda('Dibuka sekarang', '#1d4ed8')
+          : tanda('Terlewat', '#b91c1c');
+        return `<td>${jamTeks(dari)}–${jamTeks(sampai)}${ket}</td>`;
+      };
+      return `<thead><tr><th>Shift</th><th>Jam Masuk</th><th>Jam Keluar</th></tr></thead><tbody>${SHIFT.map(s => {
+        const masuk = cariLog(u, hariIni(), s.nama, 'HADIR'), pulang = cariLog(u, hariIni(), s.nama, 'PULANG');
+        return `<tr><th>${s.nama}</th>${sel(masuk, s.buka, s.batasMasuk, true)}${sel(pulang, s.pulang, s.tutup, !!masuk || kini <= s.batasMasuk)}</tr>`;
+      }).join('')}</tbody>`;
+    }
+
+    function panelAbsen() {
+      const g = isiPanduGPS();
+      return `<div class="pandu" data-status="${g.status}"><div class="pandu-gps" role="status">${g.html}</div><table class="jam">${isiJam()}</table></div>`;
+    }
+
+    // Memperbarui panel, tombol, dan titik di peta tanpa memuat ulang halaman
+    function perbaruiPandu() {
+      if (!state.currentUser || state.currentUser.role !== 'user') return;
+      const g = isiPanduGPS();
+      document.querySelectorAll('.pandu').forEach(el => {
+        el.dataset.status = g.status;
+        el.querySelector('.pandu-gps').innerHTML = g.html;
+        el.querySelector('.jam').innerHTML = isiJam();
+      });
+      document.querySelectorAll('.tombol-absen').forEach(t => t.disabled = !bisaDiLokasi());
+      tandaiSaya();
+    }
+
+    function tandaiSaya() {
+      const map = state.mapInstance;
+      if (!map || state.activePage !== 'absensi' || state.akurasi == null) return;
+      const titik = [state.currentCoords.lat, state.currentCoords.lng];
+      if (state.saya && state.saya.peta === map) return state.saya.tanda.setLatLng(titik);
+      state.saya = { peta: map, tanda: L.circleMarker(titik, { radius: 8, color: '#fff', weight: 3, fillColor: '#ef4444', fillOpacity: 1 }).addTo(map).bindTooltip('Posisi Anda') };
+      // Perlihatkan posisi petugas dan pos sekaligus
+      const pos = state.pos || state.posts[0];
+      map.fitBounds([titik, [pos.lat, pos.lng]], { padding: [40, 40], maxZoom: 19 });
+    }
+
+    function mulaiPantauGPS() {
+      if (!detakJam) detakJam = setInterval(perbaruiPandu, 30000);
+      if (pantauId !== null) return;
+      if (!navigator.geolocation) { state.gpsGagal = 'Browser tidak mendukung GPS.'; return perbaruiPandu(); }
+      pantauId = navigator.geolocation.watchPosition(p => {
+        if (!state.currentUser || !state.posts.length) return;
+        state.gpsGagal = '';
+        terapkanPosisi(p.coords);
+      }, e => {
+        // Waktu habis sesaat: pertahankan pembacaan terakhir
+        if (e.code === 3) return;
+        state.akurasi = null;
+        state.gpsGagal = 'Aktifkan GPS dan izinkan akses lokasi di browser.';
+        perbaruiPandu();
+      }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+    }
+
+    function hentikanPantauGPS() {
+      if (pantauId !== null) navigator.geolocation.clearWatch(pantauId);
+      clearInterval(detakJam);
+      pantauId = detakJam = null;
+    }
 
     // Inisialisasi Peta Leaflet
     function initMiniMap() {
@@ -1033,6 +1163,7 @@
         }).addTo(map);
       });
       state.mapInstance = map;
+      tandaiSaya();
     }
 
     // ==========================================
@@ -1708,9 +1839,9 @@
             <li>Kartu tanda pengenal ini wajib dipakai selama berada di lingkungan kampus Unigha.</li>
             <li>Kartu berlaku selama yang bersangkutan bertugas sebagai Security Unigha.</li>
             <li>Penyalahgunaan kartu ini akan ditindak sesuai peraturan keamanan kampus Unigha.</li>
-            <li>Bila menemukan kartu ini harap kembalikan ke Pos Keamanan Universitas Jabal Ghafur (Unigha), Sigli.</li>
+            <li>Bila menemukan kartu ini harap kembalikan ke Pos Keamanan Universitas Jabal Ghafur, Sigli.</li>
           </ol>
-          <p class="alamat">UNIVERSITAS JABAL GHAFUR<br>(UNIGHA) - SIGLI</p>
+          <p class="alamat">UNIVERSITAS JABAL GHAFUR<br>UNIGHA - SIGLI</p>
         </div>
       </div>`;
     }
